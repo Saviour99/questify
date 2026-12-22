@@ -14,7 +14,8 @@ from pypdf import PdfReader
 
 log = logging.getLogger(__name__)
 
-MAX_UPLOAD_MB = 20
+# Vercel rejects request bodies over 4.5 MB before the app sees them.
+MAX_UPLOAD_MB = 4 if os.getenv("VERCEL") else 20
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_TEXT_CHARS = 200_000  # roughly 50k tokens, well inside the free tier per request
 MIN_TEXT_CHARS = 300
@@ -197,5 +198,5 @@ def from_upload(storage):
         log.info("Could not read an upload: %s", type(exc).__name__)
         raise ExtractionError("That file could not be read. It may be damaged.") from None
 
-    material.filename = filename[-200:]
+    material.filename = "".join(c for c in filename if c.isprintable())[-200:]
     return material

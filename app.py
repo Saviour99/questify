@@ -1,21 +1,27 @@
 """Questify: postgraduate-level quizzes, flashcards and lessons from course material."""
 import logging
 import os
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-import secrets
 
+import click
 from dotenv import load_dotenv
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, redirect, render_template, request, session, url_for
+from flask_login import LoginManager, current_user, login_required, login_user, logout_user
 from flask_migrate import Migrate
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import accounts
+import exporters
 import extraction
 import gemini
 import generator
-from models import Flashcard, Lesson, Question, StudySet, db
+import mailer
+from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db
 from ratelimit import RateLimiter
 
 load_dotenv()
@@ -26,6 +32,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODES = ("quiz", "flashcards", "both")
 QUESTION_COUNTS = (5, 10, 15, 20)
 CARD_COUNTS = (10, 20, 30)
+CONTACT_TOPICS = ("general", "support", "feedback", "bug", "partnership")
 
 
 def database_uri():
@@ -48,8 +55,23 @@ def database_uri():
 
 
 app = Flask(__name__)
+HOSTED = accounts.is_hosted()
+if os.getenv("VERCEL") and database_uri().startswith("sqlite:///questify"):
+    raise RuntimeError(
+        "No database is configured. Vercel's file system is read-only, so set DATABASE_URL "
+        "to a hosted PostgreSQL database and run `flask --app app db upgrade` against it."
+    )
 app.config.update(
-    SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
+    SECRET_KEY=accounts.secret_key(app.instance_path),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=HOSTED,
+    REMEMBER_COOKIE_HTTPONLY=True,
+    REMEMBER_COOKIE_SAMESITE="Lax",
+    REMEMBER_COOKIE_SECURE=HOSTED,
+    REMEMBER_COOKIE_DURATION=timedelta(days=30),
+    # The token lives as long as the session, so a page left open still submits.
+    WTF_CSRF_TIME_LIMIT=None,
     SQLALCHEMY_DATABASE_URI=database_uri(),
     SQLALCHEMY_TRACK_MODIFICATIONS=False,
     SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
@@ -59,9 +81,7 @@ app.config.update(
 )
 
 # Behind a hosting proxy the client address is in X-Forwarded-For.
-_hops = int(os.getenv("TRUSTED_PROXY_HOPS") or (
-    "1" if any(os.getenv(v) for v in ("RAILWAY_ENVIRONMENT", "RENDER", "VERCEL")) else "0"
-))
+_hops = int(os.getenv("TRUSTED_PROXY_HOPS") or ("1" if HOSTED else "0"))
 if _hops > 0:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_hops, x_proto=_hops)
 
@@ -72,7 +92,37 @@ except OSError:
 
 db.init_app(app)
 migrate = Migrate(app, db, directory=os.path.join(BASE_DIR, "migrations"))
-limiter = RateLimiter()
+limiter = RateLimiter()  # generation
+login_limiter = RateLimiter(limits=((10, 300), (50, 86400)))
+signup_limiter = RateLimiter(limits=((5, 3600), (15, 86400)))
+contact_limiter = RateLimiter(limits=((5, 3600), (20, 86400)))
+csrf = CSRFProtect(app)
+login_manager = LoginManager(app)
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id)) if user_id.isdigit() else None
+
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    if request.endpoint == "create_lesson":  # its GET would not exist yet
+        target = url_for("flashcards", token=request.view_args["token"])
+    elif request.endpoint == "delete_set":
+        target = url_for("library")
+    else:
+        target = request.full_path.rstrip("?")
+    return redirect(url_for("login", next=target), code=303 if request.method == "POST" else 302)
+
+
+# A global (not only context) so that imported template macros can read it too.
+app.jinja_env.globals["max_upload_mb"] = extraction.MAX_UPLOAD_MB
+
+
+@app.context_processor
+def shared_values():
+    return {"max_upload_mb": extraction.MAX_UPLOAD_MB}
 
 RATE_MESSAGE = (
     "You have generated several sets recently. To keep the free service available to "
@@ -86,6 +136,11 @@ def get_set(token):
     study_set = db.session.execute(db.select(StudySet).filter_by(token=token)).scalar_one_or_none()
     if study_set is None:
         abort(404)
+    # Someone else's set is indistinguishable from a missing one.
+    if study_set.user_id is not None and not (
+        current_user.is_authenticated and current_user.id == study_set.user_id
+    ):
+        abort(404)
     return study_set
 
 
@@ -98,8 +153,13 @@ def upload_page(error=None, status=200, form=None):
     )
 
 
+def client_address():
+    return request.remote_addr or "unknown"
+
+
 def rate_limited():
-    return not limiter.allow(request.remote_addr or "unknown")
+    """Limit generation by account and by address, so extra accounts do not help."""
+    return not (limiter.allow(f"user:{current_user.id}") and limiter.allow(client_address()))
 
 
 def parse_choice(name, allowed, default):
@@ -138,9 +198,75 @@ def about():
     return render_template("about.html")
 
 
-@app.route("/contact/")
+@app.route("/features/")
+def features():
+    return render_template("features.html")
+
+
+@app.route("/how-it-works/")
+def how_it_works():
+    return render_template("how_it_works.html")
+
+
+@app.route("/use-cases/")
+def use_cases():
+    return render_template("use_cases.html")
+
+
+@app.route("/faq/")
+def faq():
+    return render_template("faq.html")
+
+
+@app.route("/help/")
+def help_centre():
+    return render_template("help.html")
+
+
+@app.route("/privacy/")
+def privacy():
+    return render_template("privacy.html")
+
+
+@app.route("/terms/")
+def terms():
+    return render_template("terms.html")
+
+
+def contact_page(error=None, status=200, form=None, sent=False):
+    return render_template("contact.html", error=error, form=form or {}, sent=sent), status
+
+
+@app.route("/contact/", methods=["GET", "POST"])
 def contact():
-    return render_template("contact.html")
+    if request.method == "GET":
+        form = {}
+        if current_user.is_authenticated:
+            form = {"name": current_user.name, "email": current_user.email}
+        return contact_page(form=form, sent=request.args.get("sent") == "1")
+
+    done = redirect(url_for("contact", sent=1), code=303)
+    if request.form.get("website"):  # honeypot: only bots fill it; tell them nothing
+        return done
+    form = {key: request.form.get(key, "") for key in ("name", "email", "topic", "message")}
+    name = accounts.clean_line(form["name"])
+    email = form["email"].strip()
+    message = form["message"].replace("\x00", "").replace("\r\n", "\n").strip()
+    if not name or len(name) > 100:
+        return contact_page("Enter your name (up to 100 characters).", 400, form)
+    if not accounts.valid_email(email):
+        return contact_page("Enter a valid email address so we can reply.", 400, form)
+    if form["topic"] not in CONTACT_TOPICS:
+        return contact_page("Choose a topic.", 400, form)
+    if not 10 <= len(message) <= 5000:
+        return contact_page("Write a message of 10 to 5000 characters.", 400, form)
+    if not contact_limiter.allow(client_address()):
+        return contact_page("You have sent several messages. Please try again later.", 429, form)
+
+    db.session.add(ContactMessage(name=name, email=email, topic=form["topic"], message=message))
+    db.session.commit()
+    mailer.send_contact(name, email, form["topic"], message)
+    return done
 
 
 @app.route("/creator/")
@@ -163,10 +289,154 @@ def healthz():
     return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
+# ---------------------------------------------------------------------- accounts
+
+
+def sign_in(user, remember=False):
+    session.clear()
+    logout_user()  # drops any "remember me" cookie left by another account
+    login_user(user, remember=remember)
+
+
+@app.route("/signup/", methods=["GET", "POST"])
+def signup():
+    if current_user.is_authenticated:
+        return redirect(url_for("library"))
+    next_path = accounts.safe_next(request.values.get("next"))
+
+    def page(error=None, status=200, form=None):
+        return render_template("signup.html", error=error, form=form or {}, next=next_path), status
+
+    if request.method == "GET":
+        return page()
+    name = accounts.clean_line(request.form.get("name"))
+    email = (request.form.get("email") or "").strip().lower()
+    password = request.form.get("password") or ""
+    form = {"name": name, "email": email}
+    error = accounts.check_signup(name, email, password)
+    if error:
+        return page(error, 400, form)
+    if not signup_limiter.allow(client_address()):
+        return page("Too many sign-up attempts. Please try again later.", 429, form)
+
+    taken = "An account with that email already exists. Log in instead."
+    if db.session.execute(db.select(User.id).filter_by(email=email)).first():
+        return page(taken, 400, form)
+    user = User(name=name, email=email, password_hash=accounts.hash_password(password))
+    db.session.add(user)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return page(taken, 400, form)
+    sign_in(user)
+    return redirect(next_path or url_for("upload"), code=303)
+
+
+@app.route("/login/", methods=["GET", "POST"])
+def login():
+    next_path = accounts.safe_next(request.values.get("next"))
+    if current_user.is_authenticated and request.method == "GET":
+        return redirect(next_path or url_for("library"))
+
+    def page(error=None, status=200, form=None):
+        return render_template("login.html", error=error, form=form or {}, next=next_path), status
+
+    if request.method == "GET":
+        return page()
+    email = (request.form.get("email") or "").strip().lower()
+    password = request.form.get("password") or ""
+    form = {"email": email, "remember": request.form.get("remember")}
+    if not login_limiter.allow(client_address()):
+        return page("Too many attempts. Please wait a few minutes and try again.", 429, form)
+    user = None
+    if accounts.valid_email(email):
+        user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
+    if not accounts.password_matches(user, password):
+        return page("Wrong email or password.", 401, form)
+    sign_in(user, remember=bool(request.form.get("remember")))
+    return redirect(next_path or url_for("library"), code=303)
+
+
+@app.route("/logout/", methods=["POST"])
+def logout():
+    session.clear()
+    logout_user()
+    return redirect(url_for("home"), code=303)
+
+
+# ---------------------------------------------------------------------- library and exports
+
+
+def _counts(model, set_ids):
+    query = db.select(model.set_id, db.func.count()).where(model.set_id.in_(set_ids)).group_by(model.set_id)
+    return dict(db.session.execute(query).all())
+
+
+@app.route("/library/")
+@login_required
+def library():
+    owned = db.session.execute(
+        db.select(StudySet)
+        .filter_by(user_id=current_user.id)
+        .order_by(StudySet.created_at.desc(), StudySet.id.desc())
+    ).scalars().all()
+    ids = [s.id for s in owned]
+    question_counts, card_counts = _counts(Question, ids), _counts(Flashcard, ids)
+    with_lesson = set(
+        db.session.execute(db.select(Lesson.set_id).where(Lesson.set_id.in_(ids))).scalars()
+    )
+    sets = [
+        {
+            "token": s.token,
+            "title": s.title,
+            "difficulty": s.difficulty,
+            "created_at": s.created_at,
+            "has_quiz": question_counts.get(s.id, 0) > 0,
+            "has_cards": card_counts.get(s.id, 0) > 0,
+            "has_lesson": s.id in with_lesson,
+            "question_count": question_counts.get(s.id, 0),
+            "card_count": card_counts.get(s.id, 0),
+        }
+        for s in owned
+    ]
+    return render_template("library.html", sets=sets)
+
+
+@app.route("/set/<token>/delete/", methods=["POST"])
+@login_required
+def delete_set(token):
+    study_set = get_set(token)
+    if study_set.user_id != current_user.id:  # ownerless sets cannot be deleted
+        abort(404)
+    db.session.delete(study_set)
+    db.session.commit()
+    return redirect(url_for("library"), code=303)
+
+
+@app.route("/set/<token>/export/<fmt>/")
+@login_required
+def export(token, fmt):
+    if fmt not in exporters.FORMATS:
+        abort(404)
+    study_set = get_set(token)
+    build, needs, suffix, mimetype = exporters.FORMATS[fmt]
+    items = [item.as_dict() for item in getattr(study_set, needs)]
+    if not items:
+        abort(404)
+    name = exporters.filename(study_set.title, suffix)
+    return Response(
+        build(study_set, items),
+        mimetype=mimetype,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
 # ---------------------------------------------------------------------- generation
 
 
 @app.route("/upload/", methods=["GET", "POST"])
+@login_required
 def upload():
     if request.method == "GET":
         return upload_page()
@@ -238,6 +508,7 @@ def upload():
 
     fallback_title = os.path.splitext(material.filename)[0] if material.filename else None
     study_set = StudySet(
+        user_id=current_user.id,
         title=(title or fallback_title or "Study set")[:200],
         filename=material.filename,
         difficulty=difficulty,
@@ -279,6 +550,7 @@ def lesson(token):
 
 
 @app.route("/set/<token>/lesson/", methods=["POST"])
+@login_required
 def create_lesson(token):
     study_set = get_set(token)
     if not study_set.has_cards:
@@ -297,6 +569,11 @@ def create_lesson(token):
     except gemini.GeminiError as exc:
         return flashcards_page(study_set, exc.message, exc.status)
 
+    # The set may have been deleted while the lesson was being written. SQLite would
+    # keep the orphan and could later hand it to another set that reuses the id.
+    if db.session.execute(db.select(StudySet.id).filter_by(token=token)).first() is None:
+        abort(404)
+
     study_set.lesson = Lesson(data=data)
     try:
         db.session.commit()
@@ -314,9 +591,13 @@ def security_headers(response):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if request.path.startswith("/set/"):
-        # The URL is the only key to a study set: keep it out of referrers and search engines.
-        response.headers["Referrer-Policy"] = "no-referrer"
+        # Keep set URLs out of other sites' referrer logs and out of search engines.
+        # "same-origin" rather than "no-referrer": the CSRF check needs it on HTTPS.
+        response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    # Personal pages and pages carrying a CSRF token must not be cached and shared.
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "private, no-store"
     return response
 
 
@@ -330,6 +611,34 @@ ERROR_MESSAGES = {
 
 def error_page(code):
     return render_template("error.html", code=code, message=ERROR_MESSAGES[code]), code
+
+
+@app.errorhandler(CSRFError)
+def csrf_failed(exc):
+    return (
+        render_template(
+            "error.html", code=400,
+            message="This form expired or could not be verified. Go back, reload the page and try again.",
+        ),
+        400,
+    )
+
+
+@app.cli.command("messages")
+@click.option("--limit", default=50, show_default=True, help="How many of the newest to show.")
+def list_messages(limit):
+    """List contact form messages, newest first."""
+    rows = db.session.execute(
+        db.select(ContactMessage).order_by(ContactMessage.id.desc()).limit(limit)
+    ).scalars().all()
+    if not rows:
+        click.echo("No messages.")
+    for row in rows:
+        click.echo(f"#{row.id}  {row.created_at:%Y-%m-%d %H:%M} UTC  [{row.topic}]")
+        click.echo(f"From: {accounts.clean_line(row.name)} <{accounts.clean_line(row.email)}>")
+        # Strip control characters so a message cannot send escape codes to the terminal.
+        click.echo("".join(c for c in row.message if c.isprintable() or c in "\n\t"))
+        click.echo("-" * 60)
 
 
 for _code in (404, 413, 429):

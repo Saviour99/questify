@@ -1,6 +1,7 @@
 import secrets
 from datetime import datetime, timezone
 
+from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
@@ -30,6 +31,25 @@ class QA(db.Model):
     timestamp = db.Column(db.String(50), nullable=False)
 
 
+class User(UserMixin, db.Model):
+    __tablename__ = "users"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(254), nullable=False, unique=True, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=_now)
+
+
+class ContactMessage(db.Model):
+    __tablename__ = "contact_messages"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(254), nullable=False)
+    topic = db.Column(db.String(20), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=_now)
+
+
 class StudySet(db.Model):
     __tablename__ = "study_sets"
     id = db.Column(db.Integer, primary_key=True)
@@ -39,6 +59,12 @@ class StudySet(db.Model):
     difficulty = db.Column(db.String(10), nullable=False)
     notice = db.Column(db.String(500))
     created_at = db.Column(db.DateTime, nullable=False, default=_now)
+    # Null only for sets made before accounts existed.
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE", name="fk_study_sets_user_id"),
+        index=True,
+    )
 
     questions = db.relationship(
         "Question", order_by="Question.number", cascade="all, delete-orphan"

@@ -1,9 +1,16 @@
 """Backend tests. The Gemini HTTP call is always mocked; no key or network needed."""
+import csv
 import io
+import itertools
 import json
 import os
+import re
+import sqlite3
+import subprocess
 import sys
 import tempfile
+
+from urllib.parse import unquote
 
 import pytest
 
@@ -15,6 +22,12 @@ _db_dir = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_db_dir, "test.db")
 os.environ["GEMINI_API_KEY"] = "test-key"
 os.environ["GEMINI_MODEL"] = "gemini-3.6-flash"
+os.environ["SECRET_KEY"] = "test-secret"
+# Empty rather than removed, so load_dotenv cannot fill them from a developer's .env.
+for _name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "CONTACT_TO",
+              "RAILWAY_ENVIRONMENT", "RENDER", "VERCEL", "FLY_APP_NAME", "DYNO", "K_SERVICE",
+              "TRUSTED_PROXY_HOPS"):
+    os.environ[_name] = ""
 
 import requests  # noqa: E402
 from docx import Document  # noqa: E402
@@ -24,11 +37,14 @@ from pptx import Presentation  # noqa: E402
 from pptx.util import Inches  # noqa: E402
 from pypdf import PdfWriter  # noqa: E402
 
+import accounts  # noqa: E402
 import app as app_module  # noqa: E402
+import exporters  # noqa: E402
 import extraction  # noqa: E402
 import gemini  # noqa: E402
 import generator  # noqa: E402
-from models import StudySet, db  # noqa: E402
+import mailer  # noqa: E402
+from models import ContactMessage, Lesson, Question, StudySet, User, db  # noqa: E402
 
 app = app_module.app
 TEXT = "Opportunity cost and marginal analysis govern rational allocation decisions. " * 12
@@ -45,12 +61,25 @@ TEMPLATES = {
     "flashcards.html": "{{ error or '' }}{% for c in cards %}[{{ c['front'] }}]{% endfor %}",
     "lesson.html": "{{ lesson['title'] }}{% for s in lesson['sections'] %}{{ s['heading'] }}{% endfor %}",
     "error.html": "error {{ code }} {{ message }}",
+    "features.html": "features",
+    "how_it_works.html": "how",
+    "use_cases.html": "use",
+    "faq.html": "faq",
+    "help.html": "help",
+    "privacy.html": "privacy",
+    "terms.html": "terms",
+    "signup.html": "signup {{ error or '' }} {{ form.get('email', '') }}",
+    "login.html": "login {{ error or '' }} next={{ next or '' }} "
+    "<input name=csrf_token value={{ csrf_token() }}>",
+    "library.html": "{% for s in sets %}[{{ s['title'] }}|{{ s['token'] }}|{{ s['question_count'] }}|"
+    "{{ s['card_count'] }}|{{ s['has_quiz'] }}{{ s['has_cards'] }}{{ s['has_lesson'] }}]{% endfor %}",
 }
 
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
     app.config["TESTING"] = True
+    app.config["WTF_CSRF_ENABLED"] = False  # covered by its own tests
     app.jinja_env.loader = DictLoader(TEMPLATES)
     with app.app_context():
         upgrade()
@@ -58,11 +87,36 @@ def schema():
 
 @pytest.fixture(autouse=True)
 def reset():
-    app_module.limiter.reset()
+    for limiter in (app_module.limiter, app_module.login_limiter,
+                    app_module.signup_limiter, app_module.contact_limiter):
+        limiter.reset()
+
+
+_emails = (f"user{n}@example.com" for n in itertools.count())
+
+
+def signed_in_client(password="correct horse"):
+    email = next(_emails)
+    with app.app_context():
+        user = User(name="Test User", email=email, password_hash=accounts.hash_password(password))
+        db.session.add(user)
+        db.session.commit()
+        user_id = user.id
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session["_user_id"] = str(user_id)
+        session["_fresh"] = True
+    client.email, client.user_id = email, user_id
+    return client
 
 
 @pytest.fixture
 def client():
+    return signed_in_client()
+
+
+@pytest.fixture
+def anon():
     return app.test_client()
 
 
@@ -434,3 +488,396 @@ def test_logs_never_contain_content_or_key(client, monkeypatch, caplog):
     assert post_text(client).status_code == 500
     for secret in ("SECRET-KEY-VALUE", "SECRET-BODY", "SECRET-CONTENT", "Opportunity"):
         assert secret not in caplog.text
+
+
+# ------------------------------------------------------------------ accounts
+
+
+def signup(client, **data):
+    fields = {"name": "Ama", "email": next(_emails), "password": "long enough", **data}
+    return client.post("/signup/", data=fields)
+
+
+def test_static_pages_are_public(anon):
+    for path in ("/features/", "/how-it-works/", "/use-cases/", "/faq/", "/help/",
+                 "/privacy/", "/terms/", "/signup/", "/login/", "/contact/"):
+        assert anon.get(path).status_code == 200, path
+
+
+@pytest.mark.parametrize("method,path,target", [
+    ("get", "/upload/", "/upload/"),
+    ("post", "/upload/", "/upload/"),
+    ("get", "/library/", "/library/"),
+    ("get", "/set/abc/export/quiz-csv/", "/set/abc/export/quiz-csv/"),
+    ("post", "/set/abc/lesson/", "/set/abc/flashcards/"),
+    ("post", "/set/abc/delete/", "/library/"),
+])
+def test_login_is_required(anon, monkeypatch, method, path, target):
+    calls = mock_api(monkeypatch, questions(5))
+    response = getattr(anon, method)(path)
+    assert response.status_code in (302, 303)
+    location = response.headers["Location"]
+    assert location.startswith("/login/?next=")
+    assert unquote(location.split("next=")[1]) == target
+    assert not calls
+
+
+def test_signup_login_logout(anon):
+    response = signup(anon, email="  New.Person@Example.COM ")
+    assert response.status_code == 303 and response.headers["Location"] == "/upload/"
+    assert anon.get("/upload/").status_code == 200
+    with app.app_context():
+        user = db.session.execute(db.select(User).filter_by(email="new.person@example.com")).scalar_one()
+        assert "long enough" not in user.password_hash
+    assert anon.post("/logout/").headers["Location"] == "/home/"
+    assert anon.get("/upload/").status_code == 302
+    assert anon.get("/logout/").status_code == 405
+
+    good = {"email": "new.person@example.com", "password": "long enough"}
+    response = anon.post("/login/?next=/library/", data=good)
+    assert response.status_code == 303 and response.headers["Location"] == "/library/"
+    assert "remember_token" not in response.headers.get("Set-Cookie", "")
+    cookie = response.headers["Set-Cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
+
+
+def test_remember_me_is_dropped_on_logout(anon):
+    email = next(_emails)
+    signup(anon, email=email)
+    anon.post("/logout/")
+    anon.post("/login/", data={"email": email, "password": "long enough", "remember": "on"})
+    assert anon.get_cookie("remember_token") is not None
+    anon.post("/logout/")
+    assert anon.get_cookie("remember_token") is None
+    assert anon.get("/library/").status_code == 302
+
+
+def test_wrong_credentials_are_generic(anon):
+    email = next(_emails)
+    signup(anon, email=email)
+    anon.post("/logout/")
+    wrong = anon.post("/login/", data={"email": email, "password": "not the password"})
+    unknown = anon.post("/login/", data={"email": "nobody@example.com", "password": "whatever1"})
+    for response in (wrong, unknown):
+        assert response.status_code == 401 and b"Wrong email or password." in response.data
+
+
+@pytest.mark.parametrize("data", [
+    {"name": ""}, {"email": "nope"}, {"email": "a@b"}, {"password": "short"}, {"password": "x" * 129},
+])
+def test_bad_signup(anon, data):
+    assert signup(anon, **data).status_code == 400
+
+
+def test_duplicate_email(anon):
+    email = next(_emails)
+    assert signup(anon, email=email).status_code == 303
+    response = signup(app.test_client(), email=email.upper())
+    assert response.status_code == 400 and b"already exists" in response.data
+
+
+@pytest.mark.parametrize("target", [
+    "https://evil.test/", "//evil.test", "/\\evil.test", "/\t/evil.test", "javascript:alert(1)", "library",
+])
+def test_unsafe_next_is_ignored(anon, target):
+    email = next(_emails)
+    signup(anon, email=email)
+    anon.post("/logout/")
+    response = anon.post("/login/", query_string={"next": target},
+                         data={"email": email, "password": "long enough"})
+    assert response.headers["Location"] == "/library/"
+
+
+def test_login_and_signup_are_rate_limited(anon):
+    data = {"email": "nobody@example.com", "password": "whatever1"}
+    codes = [anon.post("/login/", data=data).status_code for _ in range(11)]
+    assert codes == [401] * 10 + [429]
+    codes = [signup(app.test_client()).status_code for _ in range(6)]
+    assert codes == [303] * 5 + [429]
+
+
+def test_secret_key_rules(monkeypatch, tmp_path):
+    monkeypatch.setenv("SECRET_KEY", "")
+    first = accounts.secret_key(str(tmp_path))
+    assert len(first) == 64 and accounts.secret_key(str(tmp_path)) == first
+    assert (tmp_path / "secret_key").stat().st_mode & 0o077 == 0
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        accounts.secret_key(str(tmp_path))
+
+
+# ------------------------------------------------------------------ ownership
+
+
+def make_set(client, monkeypatch):
+    mock_api(monkeypatch, questions(5), cards_reply())
+    response = post_text(client, mode="both", num_cards="10")
+    assert response.status_code == 303
+    return response.headers["Location"].split("/")[2]
+
+
+def test_sets_are_private_to_their_owner(client, anon, monkeypatch):
+    token = make_set(client, monkeypatch)
+    other = signed_in_client()
+    calls = mock_api(monkeypatch, FakeResponse(data=LESSON))
+    for who in (other, anon):
+        assert who.get(f"/set/{token}/quiz/").status_code == 404
+        assert who.get(f"/set/{token}/flashcards/").status_code == 404
+        assert who.get(f"/set/{token}/lesson/").status_code == 404
+    assert other.post(f"/set/{token}/lesson/").status_code == 404
+    assert other.post(f"/set/{token}/delete/").status_code == 404
+    assert other.get(f"/set/{token}/export/quiz-csv/").status_code == 404
+    assert token.encode() not in other.get("/library/").data
+    assert not calls
+    assert client.get(f"/set/{token}/quiz/").status_code == 200
+
+
+def test_library_and_delete(client, monkeypatch):
+    token = make_set(client, monkeypatch)
+    assert f"[Marginal Analysis|{token}|5|10|TrueTrueFalse]".encode() in client.get("/library/").data
+    mock_api(monkeypatch, FakeResponse(data=LESSON))
+    client.post(f"/set/{token}/lesson/")
+    assert b"TrueTrueTrue" in client.get("/library/").data
+    with app.app_context():
+        set_id = db.session.execute(db.select(StudySet.id).filter_by(token=token)).scalar_one()
+    response = client.post(f"/set/{token}/delete/")
+    assert response.status_code == 303 and response.headers["Location"] == "/library/"
+    assert client.get(f"/set/{token}/quiz/").status_code == 404
+    with app.app_context():
+        assert not db.session.execute(db.select(Question).filter_by(set_id=set_id)).all()
+
+
+def test_ownerless_sets_stay_viewable_but_cannot_be_deleted(client, anon):
+    with app.app_context():
+        study_set = StudySet(title="Old", difficulty="masters")
+        study_set.questions = [Question(number=1, data={"stem": "s", "options": list("abcd"), "answer_index": 0})]
+        db.session.add(study_set)
+        db.session.commit()
+        token = study_set.token
+    assert anon.get(f"/set/{token}/quiz/").status_code == 200
+    assert client.post(f"/set/{token}/delete/").status_code == 404
+
+
+# ------------------------------------------------------------------ export
+
+
+def test_exports(client, monkeypatch):
+    nasty = question(0, stem='=HYPERLINK("http://x") {braces} ~tilde #hash: line one\n\n// line two of it')
+    mock_api(monkeypatch, quiz_reply([nasty] + [question(i) for i in range(1, 5)]), cards_reply())
+    token = post_text(client, mode="both", num_cards="10").headers["Location"].split("/")[2]
+
+    response = client.get(f"/set/{token}/export/quiz-csv/")
+    assert response.headers["Content-Disposition"] == 'attachment; filename="marginal-analysis-quiz.csv"'
+    assert response.mimetype == "text/csv"
+    rows = list(csv.reader(io.StringIO(response.data.decode("utf-8-sig"))))
+    assert len(rows) == 6 and rows[1][1].startswith("'=HYPERLINK")
+    assert rows[1][2 + "ABCD".index(rows[1][6])] == "Right mechanism for tariffs0"
+
+    rows = list(csv.reader(io.StringIO(client.get(f"/set/{token}/export/cards-csv/").data.decode())))
+    assert len(rows) == 10 and len(rows[0]) == 2 and rows[0][0].startswith("Why")
+
+    gift = client.get(f"/set/{token}/export/quiz-gift/").data.decode()
+    blocks = gift.strip().split("\n\n")
+    assert len(blocks) == 5
+    assert r"\{braces\} \~tilde \#hash\: line one\n\n// line two" in blocks[0]
+    for block in blocks:
+        assert len(re.findall(r"^\t=", block, re.M)) == 1 and len(re.findall(r"^\t~", block, re.M)) == 3
+    assert client.get(f"/set/{token}/export/pdf/").status_code == 404
+
+
+@pytest.mark.parametrize("value", ["=1+1", "+1", "-1", "@SUM(A1)", "  =1", "\t=1"])
+def test_formula_cells_are_neutralised(value):
+    assert exporters.cards_csv(None, [{"front": value, "back": "b"}]).lstrip('"').startswith("'")
+
+
+# ------------------------------------------------------------------ contact
+
+
+CONTACT = {"name": "Kofi", "email": "kofi@example.com", "topic": "support",
+           "message": "Hello, I need help with an upload.", "website": ""}
+
+
+def stored():
+    with app.app_context():
+        return db.session.execute(db.select(db.func.count(ContactMessage.id))).scalar_one()
+
+
+def test_contact_message_is_stored_and_listed(anon):
+    before = stored()
+    response = anon.post("/contact/", data={**CONTACT, "message": "Hello \x1b[31m there, friend."})
+    assert response.status_code == 303 and response.headers["Location"] == "/contact/?sent=1"
+    assert stored() == before + 1
+    output = app.test_cli_runner().invoke(args=["messages", "--limit", "1"]).output
+    assert "kofi@example.com" in output and "there, friend." in output and "\x1b" not in output
+
+
+@pytest.mark.parametrize("change", [
+    {"name": ""}, {"email": "bad"}, {"topic": "other"}, {"message": "short"}, {"message": "x" * 5001},
+])
+def test_contact_validation(anon, change):
+    before = stored()
+    assert anon.post("/contact/", data={**CONTACT, **change}).status_code == 400
+    assert stored() == before
+
+
+def test_contact_honeypot_and_rate_limit(anon):
+    before = stored()
+    assert anon.post("/contact/", data={**CONTACT, "website": "spam"}).status_code == 303
+    assert stored() == before
+    codes = [anon.post("/contact/", data=CONTACT).status_code for _ in range(6)]
+    assert codes == [303] * 5 + [429]
+
+
+def test_contact_email_and_mail_failure(anon, monkeypatch):
+    sent = []
+
+    class Server:
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self, context=None):
+            sent.append("tls")
+
+        def login(self, user, password):
+            sent.append("login")
+
+        def send_message(self, mail):
+            sent.append(mail)
+
+    for name, value in zip(mailer.SETTINGS, ("smtp.test", "587", "from@test.com", "pw", "to@test.com")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(mailer.smtplib, "SMTP", Server)
+    assert anon.post("/contact/", data={**CONTACT, "name": "Kofi\r\nBcc: x@y.z"}).status_code == 303
+    mail = sent[-1]
+    assert sent[:2] == ["tls", "login"] and mail["To"] == "to@test.com" and mail["Bcc"] is None
+
+    def broken(*args, **kwargs):
+        raise OSError("down")
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", broken)
+    before = stored()
+    assert anon.post("/contact/", data=CONTACT).status_code == 303
+    assert stored() == before + 1
+
+
+# ------------------------------------------------------------------ CSRF and headers
+
+
+@pytest.fixture
+def csrf_on():
+    app.config["WTF_CSRF_ENABLED"] = True
+    yield
+    app.config["WTF_CSRF_ENABLED"] = False
+
+
+@pytest.mark.parametrize("path", [
+    "/upload/", "/login/", "/signup/", "/logout/", "/contact/", "/set/abc/lesson/", "/set/abc/delete/",
+])
+def test_posts_without_a_token_are_refused(csrf_on, client, path):
+    response = client.post(path, data=CONTACT)
+    assert response.status_code == 400 and b"could not be verified" in response.data
+
+
+def test_token_works_over_https(csrf_on, anon):
+    base = "https://localhost"
+    page = anon.get("/login/", base_url=base).data.decode()
+    token = re.search(r"value=([^>]+)>", page).group(1)
+    data = {"email": "nobody@example.com", "password": "whatever1", "csrf_token": token}
+    response = anon.post("/login/", data=data, base_url=base, headers={"Referer": base + "/login/"})
+    assert response.status_code == 401
+    assert anon.get("/set/x/quiz/").headers["Referrer-Policy"] == "same-origin"
+
+
+# ------------------------------------------------------------------ migrations
+
+
+def test_upgrade_of_a_database_that_already_has_sets(tmp_path):
+    path = tmp_path / "existing.db"
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{path}"}
+
+    def flask_db(*args):
+        subprocess.run([sys.executable, "-m", "flask", "--app", "app", "db", *args],
+                       cwd=ROOT, env=env, check=True, capture_output=True)
+
+    flask_db("upgrade", "b7c1e4a9d2f0")
+    con = sqlite3.connect(path)
+    con.execute("insert into study_sets (id, token, title, difficulty, created_at) "
+                "values (1, 'tok', 'Old set', 'phd', '2026-01-01 00:00:00')")
+    con.execute("insert into questions (set_id, number, data) values (1, 1, '{}')")
+    con.execute("insert into flashcards (set_id, number, data) values (1, 1, '{}')")
+    con.commit()
+    con.close()
+    flask_db("upgrade")
+    flask_db("check")
+
+    def counts():
+        con = sqlite3.connect(path)
+        rows = [con.execute(f"select count(*) from {t}").fetchone()[0]
+                for t in ("study_sets", "questions", "flashcards")]
+        con.close()
+        return rows
+
+    assert counts() == [1, 1, 1]
+    flask_db("downgrade", "b7c1e4a9d2f0")
+    assert counts() == [1, 1, 1]
+    flask_db("upgrade")
+    assert counts() == [1, 1, 1]
+
+
+# ------------------------------------------------------------------ hardening
+
+
+@pytest.mark.parametrize("email", ["a\x00@example.com", "a\x1b@example.com"])
+def test_control_characters_in_email_are_refused(anon, email):
+    assert not accounts.valid_email(email)
+    assert signup(anon, email=email).status_code == 400
+    assert anon.post("/contact/", data={**CONTACT, "email": email}).status_code == 400
+    assert anon.post("/login/", data={"email": email, "password": "whatever1"}).status_code == 401
+
+
+def test_set_deleted_while_its_lesson_is_written(client, monkeypatch):
+    token = make_set(client, monkeypatch)
+    with app.app_context():
+        set_id = db.session.execute(db.select(StudySet.id).filter_by(token=token)).scalar_one()
+
+    def generate(*args):
+        with db.engine.begin() as connection:  # as another request would
+            connection.execute(db.delete(StudySet).where(StudySet.id == set_id))
+        return LESSON
+
+    monkeypatch.setattr(generator, "generate_lesson", generate)
+    assert client.post(f"/set/{token}/lesson/").status_code == 404
+    with app.app_context():
+        assert not db.session.execute(db.select(Lesson).filter_by(set_id=set_id)).all()
+
+
+def test_real_templates_render_and_post_forms_carry_a_token(client, anon, monkeypatch):
+    token = make_set(client, monkeypatch)
+    monkeypatch.setattr(app.jinja_env, "loader", app.create_global_jinja_loader())
+    app.jinja_env.cache.clear()
+    pages = ["/", "/about/", "/features/", "/how-it-works/", "/use-cases/", "/faq/", "/help/",
+             "/privacy/", "/terms/", "/contact/", "/contact/?sent=1", "/creator/", "/signup/",
+             "/login/", "/upload/", "/library/", "/nope"]
+    pages += [f"/set/{token}/{view}/" for view in ("quiz", "flashcards", "lesson")]
+    try:
+        mock_api(monkeypatch, FakeResponse(data=LESSON))
+        for stage in ("before the lesson", "with the lesson"):
+            for who in (client, anon):
+                for path in pages:
+                    response = who.get(path, follow_redirects=True)
+                    assert response.status_code == (404 if response.request.path == "/nope"
+                                                    or (response.request.path.startswith("/set/")
+                                                        and (who is anon or (stage == "before the lesson"
+                                                             and path.endswith("/lesson/"))))
+                                                    else 200), (stage, path)
+                    for form in re.findall(r'<form[^>]*method="post".*?</form>', response.data.decode(), re.S):
+                        assert 'name="csrf_token"' in form, path
+            client.post(f"/set/{token}/lesson/")
+    finally:
+        app.jinja_env.cache.clear()
