@@ -1,0 +1,15 @@
+# Render Blueprint: one free Docker web service.
+# Render asks for the values marked sync: false when the Blueprint is created.
+services:
+  - type: web
+    name: questify
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
