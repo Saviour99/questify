@@ -1,0 +1,20 @@
+{# Shared header for quiz, flashcards and lesson. Expects study_set. #}
+<header class="set-head">
+  <h1>{{ study_set.title }}</h1>
+  <ul class="set-meta">
+    <li>{{ 'PhD' if study_set.difficulty == 'phd' else "Master's" }} level</li>
+    {% if study_set.filename %}<li>From {{ study_set.filename }}</li>{% endif %}
+    {% if study_set.created_at %}<li>Made <time datetime="{{ study_set.created_at.isoformat() }}">{{ study_set.created_at.strftime('%d %B %Y') }}</time></li>{% endif %}
+  </ul>
+  <div class="set-tools">
+    <span class="small soft">There are no accounts: keep this page's link to come back.</span>
+    <button type="button" class="linklike small js-only" data-copy-link>Copy link</button>
+    <span class="small" role="status" data-copy-status></span>
+  </div>
+  <nav class="set-tabs" aria-label="Study set">
+    {% if study_set.has_quiz %}<a href="{{ url_for('quiz', token=study_set.token) }}"{% if request.endpoint == 'quiz' %} aria-current="page"{% endif %}>Quiz</a>{% endif %}
+    {% if study_set.has_cards %}<a href="{{ url_for('flashcards', token=study_set.token) }}"{% if request.endpoint in ('flashcards', 'create_lesson') %} aria-current="page"{% endif %}>Flashcards</a>{% endif %}
+    {% if study_set.has_lesson %}<a href="{{ url_for('lesson', token=study_set.token) }}"{% if request.endpoint == 'lesson' %} aria-current="page"{% endif %}>Lesson</a>{% endif %}
+  </nav>
+</header>
+{% if study_set.notice %}<div class="note"><p>{{ study_set.notice }}</p></div>{% endif %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Creator: Saviour Assandoh | Questify{% endblock %}
+{% block content %}
+<div class="wrap profile">
+  <figure>
+    <img src="{{ url_for('static', filename='images/admin1.png') }}" alt="Saviour Assandoh" width="432" height="577">
+    <figcaption><strong>Saviour Assandoh</strong><br><span class="soft">Full Stack Developer</span></figcaption>
+  </figure>
+  <div class="prose">
+    <h1>The person behind Questify</h1>
+    <p>I'm Saviour Assandoh, a graduate of Kwame Nkrumah University of Science and Technology with a deep passion for web development. I build user-centred web applications, and Questify, which generates questions and answers for study, is one of my key portfolio pieces. It draws on Python, Flask, SQLAlchemy, HTML, CSS and JavaScript.</p>
+    <p>I have also built the "Who Wants to Be Rich" quiz app and an Expense Tracker that helps people manage their finances, and I take on website work for clients. I work comfortably with jQuery, the C programming language, the command line and shell scripting.</p>
+    <p>I sharpened these skills through the ALX programme, and I'm eager to bring them to new projects.</p>
+    <p class="actions"><a class="btn" href="{{ url_for('contact') }}">Get in touch</a><a href="https://www.linkedin.com/in/saviour-assandoh/" rel="noopener">LinkedIn profile</a></p>
+  </div>
+</div>
+{% endblock %}

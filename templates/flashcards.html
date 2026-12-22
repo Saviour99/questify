@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Flashcards: {{ study_set.title }} | Questify{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="wrap">
+  {% include "_set_head.html" %}
+  {% if error is defined and error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+
+  {% if cards %}
+  <section class="deck js-only" data-deck="{{ study_set.token }}" aria-label="Flashcard deck">
+    <div class="deck-status"><span data-position>Card 1 of {{ cards|length }}</span><span data-tally></span></div>
+    <div class="meter" aria-hidden="true"><i class="known"></i><i class="learning"></i></div>
+    <button type="button" class="card" data-card>
+      <span class="card-inner">
+        <span class="face face-front"><span class="face-label" data-topic></span><span class="face-text" data-front></span><span class="face-label">Select to see the answer</span></span>
+        <span class="face face-back" aria-hidden="true"><span class="face-label">Answer</span><span class="face-text" data-back></span></span>
+      </span>
+    </button>
+    <p class="sr-only" aria-live="polite" data-announce></p>
+    <div class="hint-row"><button type="button" class="linklike" data-hint-btn>Show hint</button><span class="soft" data-hint hidden></span></div>
+    <div class="deck-nav">
+      <button type="button" class="btn btn-learning" data-mark="learning" aria-pressed="false">Still learning</button>
+      <button type="button" class="btn btn-known" data-mark="known" aria-pressed="false">I know this</button>
+    </div>
+    <div class="deck-nav">
+      <button type="button" class="btn btn-quiet" data-prev>Previous</button>
+      <button type="button" class="btn btn-quiet" data-next>Next</button>
+    </div>
+    <div class="deck-extra">
+      <button type="button" class="linklike" data-shuffle>Shuffle</button>
+      <button type="button" class="linklike" data-filter aria-pressed="false">Study only cards I don't know yet</button>
+      <button type="button" class="linklike" data-reset>Clear my marks</button>
+    </div>
+    <p class="small soft keys"><kbd>Space</kbd> flip, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move, <kbd>K</kbd> know, <kbd>L</kbd> still learning. Marks are saved in this browser only.</p>
+  </section>
+
+  <noscript>
+    <ul class="card-list narrow">
+      {% for c in cards %}<li><strong>{{ c['front'] }}</strong><br>{{ c['back'] }}</li>{% endfor %}
+    </ul>
+  </noscript>
+  <script type="application/json" id="cards-data">{{ cards|tojson }}</script>
+
+  <section class="lesson-cta deck">
+    {% if study_set.has_lesson %}
+      <h2>Your lesson is ready</h2>
+      <p>Read the ideas behind these cards as connected text.</p>
+      <a class="btn" href="{{ url_for('lesson', token=study_set.token) }}">Read the lesson</a>
+    {% else %}
+      <h2>Turn these cards into a lesson</h2>
+      <p>A lesson connects the cards into an explanation, with key points and questions to check yourself.</p>
+      <form method="post" action="{{ url_for('create_lesson', token=study_set.token) }}" data-generate>
+        <div class="busy" hidden data-busy>
+          <div class="busy-bar" aria-hidden="true"></div>
+          <p role="status"><strong>Writing your lesson.</strong> This usually takes a minute or two. Keep this page open.</p>
+          <p class="small soft" aria-hidden="true">Time so far: <span data-elapsed>0</span> s</p>
+        </div>
+        <button class="btn" type="submit" data-submit>Create lesson</button>
+      </form>
+    {% endif %}
+  </section>
+  {% else %}
+  <p>This study set has no flashcards.</p>
+  <a class="btn" href="{{ url_for('upload') }}">Make a study set</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,86 +1,82 @@
-<!doctype html>
-<html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-        <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.2.0/remixicon.min.css">
-        <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-        <link rel="stylesheet" href="../static/css/style.css">
-        <title>Questifty</title>
-    </head>
-    <body class="bg-body-tertiary" style="overflow: hidden;">
-        <header>
-            <nav id="nav" class="navbar navbar-expand-lg bg-body-tertiary">
-                <div class="container">
-                    <a class="navbar-brand" href="#">Questify</a>
-                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNavAltMarkup" aria-controls="navbarNavAltMarkup" aria-expanded="false" aria-label="Toggle navigation">
-                        <span class="navbar-toggler-icon"></span>
-                    </button>
-                    <div class="collapse navbar-collapse" id="navbarNavAltMarkup">
-                        <div class="navbar-nav ms-auto">
-                        <a class="nav-link active" href="{{ url_for('home') }}">Home</a>
-                        <a class="nav-link" href="{{ url_for('about') }}">About Us</a>
-                        <a class="nav-link" href="{{ url_for('contact') }}">Contact</a>
-                        <a class="nav-link" href="{{ url_for('admin') }}">Admin</a>
-                        </div>
-                    </div>
-                </div>
-            </nav>
-        </header>
-        <section class="qna-body">
-            <div class="container">
-                <div class="row">
-                    <form action="/upload/" method="POST" enctype="multipart/form-data">
-                        <div class="col-lg-12 col-sm-10 col-12 upload-main">    
-                            <input type="file" name="file" id="file-upload" accept=".pdf,.txt,.pptx" hidden>
-                            <div class="qna-info">
-                                <div class="qna-info-content">
-                                    <div class="icon">
-                                        <div>
-                                        <i class="fa-solid fa-cloud-arrow-up"></i>
-                                        </div>
-                                    </div>
-                                    <div class="info">
-                                        <p>Click here to Upload</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="form-group col-lg-8 col-sm-12">
-                            <label for="num_questions" class="fw-semibold">Number of Questions:</label>
-                            <select class="form-control fw-semibold" style="margin-left: 5px;  color:black; width: 20%" id="num_questions" name="num_questions">
-                                <option value="5">5</option>
-                                <option value="10">10</option>
-                                <option value="15">15</option>
-                                <option value="20">20</option>
-                            </select>
-                        </div>
-                        <div class="upload">  
-                            <div class="uploading-area"></div>
-                            <div class="uploaded-area"></div>
-                        </div>
-                        <div class="row text-center">
-                            <div id="gen-body" class="col-lg-6 col-sm-12">
-                                <button type="submit" class="btn btn-brand ms-2 gen">Generate</button>
-                            </div>
-                        </div>
-                    </form>
-                </div>                
-            </div>
-        </section>
-        <footer id="foot" class="bg-body-tertiary">
-            <div class="container">
-                <div class="row">
-                    <p id="footer" class="mt-2 mb-2 text-black text-center ">Questify Copyright © 2024. All Rights Reserved.</p>
-                </div>
-            </div>
-        </footer>
-        
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-        <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
-        <script src="https://kit.fontawesome.com/99a02b1b56.js" crossorigin="anonymous"></script>
-        <script src="{{ url_for('static', filename='scripts/index.js') }}"></script>
-    </body>
-</html>
+{% extends "base.html" %}
+{% block title %}Make a study set | Questify{% endblock %}
+{% block content %}
+{% set f = form|default({}, true) %}
+{% set error = error|default(none) %}
+{% set max_upload_mb = max_upload_mb|default(20, true) %}
+{% set mode = f.get('mode') or 'both' %}
+{% set nq = (f.get('num_questions') or 10)|string %}
+{% set nc = (f.get('num_cards') or 20)|string %}
+{% set level = f.get('difficulty') or 'masters' %}
+<div class="wrap narrow">
+  <h1>Make a study set</h1>
+  <p class="lede">Add one source. Questions and flashcards are written from it.</p>
+
+  <div class="alert" role="alert" data-form-error{% if not error %} hidden{% endif %}><p>{{ error or '' }}</p></div>
+
+  <div class="note">
+    <p><strong>Before you upload:</strong> files and pasted text are processed by Google's Gemini free tier, which uses submitted content to improve its products. Do not upload confidential material.</p>
+  </div>
+
+  <form class="upload-form" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" data-upload data-max-mb="{{ max_upload_mb }}" novalidate>
+    <div>
+      <div class="tabs js-only" role="tablist" aria-label="Source type">
+        <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="true">Upload a file</button>
+        <button type="button" role="tab" id="tab-text" aria-controls="panel-text" aria-selected="false" tabindex="-1">Paste text</button>
+      </div>
+      <div id="panel-file" role="tabpanel" aria-labelledby="tab-file">
+        <label class="drop" data-drop>
+          <strong>Drop a file here, or choose one</strong>
+          <span class="soft small">PDF, PPTX, DOCX, TXT or MD, up to {{ max_upload_mb }} MB</span>
+          <input type="file" name="file" accept=".pdf,.pptx,.docx,.txt,.md">
+        </label>
+        <div class="chosen" hidden data-chosen><span role="status"></span><button type="button" class="linklike" data-clear>Remove file</button></div>
+      </div>
+      <div id="panel-text" role="tabpanel" aria-labelledby="tab-text">
+        <label class="field-title" for="text">Your text</label>
+        <textarea id="text" name="text" placeholder="Paste notes, an abstract or a chapter">{{ f.get('text', '') }}</textarea>
+      </div>
+    </div>
+
+    <fieldset>
+      <legend>What to make</legend>
+      <div class="choices">
+        {% for value, label in [('both', 'Questions and flashcards'), ('quiz', 'Questions only'), ('flashcards', 'Flashcards only')] %}
+        <label class="choice"><input type="radio" name="mode" value="{{ value }}"{% if mode == value %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Level</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="difficulty" value="masters"{% if level != 'phd' %} checked{% endif %}><span>Master's</span></label>
+        <label class="choice"><input type="radio" name="difficulty" value="phd"{% if level == 'phd' %} checked{% endif %}><span>PhD</span></label>
+      </div>
+    </fieldset>
+
+    <div class="pair">
+      <fieldset data-for="quiz">
+        <legend>Number of questions</legend>
+        <div class="choices">
+          {% for n in ['5', '10', '15', '20'] %}<label class="choice"><input type="radio" name="num_questions" value="{{ n }}"{% if nq == n %} checked{% endif %}><span>{{ n }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset data-for="flashcards">
+        <legend>Number of flashcards</legend>
+        <div class="choices">
+          {% for n in ['10', '20', '30'] %}<label class="choice"><input type="radio" name="num_cards" value="{{ n }}"{% if nc == n %} checked{% endif %}><span>{{ n }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+    </div>
+
+    <div class="busy" hidden data-busy>
+      <div class="busy-bar" aria-hidden="true"></div>
+      <p role="status"><strong>Writing your study set.</strong> This usually takes a minute or two. Keep this page open.</p>
+      <p class="small soft" aria-hidden="true">Time so far: <span data-elapsed>0</span> s</p>
+    </div>
+
+    <div class="actions"><button class="btn btn-big" type="submit" data-submit>Generate study set</button></div>
+  </form>
+</div>
+{% endblock %}
