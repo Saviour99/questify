@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import exports, delete_set with context %}
+{% block title %}My library | Questify{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="lib-head">
+    <div>
+      <h1>My library</h1>
+      <p class="soft">Signed in as {{ current_user.name }}. {{ sets|length }} study {{ 'set' if sets|length == 1 else 'sets' }}.</p>
+    </div>
+    <a class="btn" href="{{ url_for('upload') }}">New study set</a>
+  </div>
+  {% if sets %}
+  <label class="field js-only lib-filter">Find a set by title<input type="search" data-filter-sets autocomplete="off"></label>
+  <p class="soft" role="status" data-filter-empty hidden>No set matches that title.</p>
+  <ul class="lib">
+    {% for s in sets %}
+    <li data-title="{{ s['title']|lower }}">
+      <div>
+        <h2><a href="{{ url_for('quiz' if s['has_quiz'] else 'flashcards', token=s['token']) }}">{{ s['title'] }}</a></h2>
+        <p class="set-meta">
+          <span>{{ 'PhD' if s['difficulty'] == 'phd' else "Master's" }}</span>
+          {% if s['created_at'] %}<span><time datetime="{{ s['created_at'].isoformat() }}">{{ s['created_at'].strftime('%d %B %Y') }}</time></span>{% endif %}
+          {% if s['question_count'] %}<span>{{ s['question_count'] }} question{{ '' if s['question_count'] == 1 else 's' }}</span>{% endif %}
+          {% if s['card_count'] %}<span>{{ s['card_count'] }} card{{ '' if s['card_count'] == 1 else 's' }}</span>{% endif %}
+        </p>
+        <div class="set-actions">
+          {% if s['has_quiz'] %}<a class="btn btn-small" href="{{ url_for('quiz', token=s['token']) }}">Quiz</a>{% endif %}
+          {% if s['has_cards'] %}<a class="btn btn-small btn-quiet" href="{{ url_for('flashcards', token=s['token']) }}">Flashcards</a>{% endif %}
+          {% if s['has_lesson'] %}<a class="btn btn-small btn-quiet" href="{{ url_for('lesson', token=s['token']) }}">Lesson</a>{% endif %}
+        </div>
+      </div>
+      <div class="set-actions">
+        {{ exports(s['token'], s['has_quiz'], s['has_cards']) }}
+        {{ delete_set(s['token']) }}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty sheet">
+    <h2>Your library is empty</h2>
+    <p>Add one article, chapter or slide deck, and the set will be saved here.</p>
+    <a class="btn btn-big" href="{{ url_for('upload') }}">Make your first study set</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+service-account*.json
+
+# Repository and local data
+.git
+.github
+instance/
+*.db
+*.sqlite3
+uploads/
+
+# Tooling and caches
+**/__pycache__/
+**/*.pyc
+.venv/
+venv/
+.pytest_cache/
+node_modules/
+.vercel
+.DS_Store
+.vscode/
+graphify-out/
+docs/
+tests/

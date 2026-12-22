@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Create an account | Questify{% endblock %}
+{% block content %}
+{% set f = form|default({}, true) %}
+{% set error = error|default(none) %}
+{% set next_url = next|default(none) %}
+<div class="wrap auth">
+  <div>
+    <h1>Create your account</h1>
+    {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    <form class="form sheet" method="post" action="{{ url_for('signup', next=next_url or none) }}" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      <label class="field">Name<input type="text" name="name" autocomplete="name" maxlength="100" required value="{{ f.get('name', '') }}"></label>
+      <label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required value="{{ f.get('email', '') }}"></label>
+      <label class="field">Password<input type="password" name="password" autocomplete="new-password" minlength="8" required aria-describedby="pw-help"></label>
+      <p class="small soft" id="pw-help">At least 8 characters. Use one you do not use elsewhere.</p>
+      <button type="button" class="linklike small js-only" data-reveal aria-pressed="false">Show password</button>
+      <button class="btn btn-big" type="submit">Create account</button>
+      <p class="small soft">By creating an account you agree to the <a href="{{ url_for('terms') }}">terms of use</a> and have read the <a href="{{ url_for('privacy') }}">privacy notice</a>.</p>
+    </form>
+    <p>Already registered? <a href="{{ url_for('login', next=next_url or none) }}">Log in</a></p>
+  </div>
+  <aside class="auth-aside">
+    <h2>What you get, free</h2>
+    <ul class="ticks">
+      <li>Master's and PhD-level questions with reasons for every option.</li>
+      <li>Flashcards and lessons from your own material.</li>
+      <li>A private library with exports.</li>
+    </ul>
+    <p class="small soft">We do not send a verification email. Check that your address is spelled correctly, because it is how we reach you.</p>
+  </aside>
+</div>
+{% endblock %}

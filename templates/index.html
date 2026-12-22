@@ -1,59 +1,183 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <title>Questifty</title>
-  </head>
-  <body id="home">
-    <header>
-        <nav class="navbar navbar-expand-lg navbar-transparent">
-            <div class="container">
-              <a class="navbar-brand" href="{{ url_for('home') }}">Questify</a>
-              <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNavAltMarkup" aria-controls="navbarNavAltMarkup" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-              </button>
-              <div class="collapse navbar-collapse" id="navbarNavAltMarkup">
-                <div class="navbar-nav ms-auto">
-                  <a class="nav-link active" href="{{ url_for('home') }}">Home</a>
-                  <a class="nav-link" href="{{ url_for('about') }}">About Us</a>
-                  <a class="nav-link" href="{{ url_for('contact') }}">Contact</a>
-                  <a class="nav-link" href="{{ url_for('admin') }}">Admin</a>
-                </div>
-              </div>
-            </div>
-          </nav>
-    </header>
-    <section id="main" class="min-vh-100 d-flex align-items-center text-center">
-        <div class="container">
-            <div class="row d-flex justify-content-end">
-              <!-- <div class="col-lg-4 col-sm-3 align-items-center justify-content-center mt-4">
-                <p class="showcase">
-                    
-                </p>
-              </div> -->
-              <div id="sect-body" class="col-lg-7 col-sm-9">
-                    <h1 class="fw-semibold display-5 text-tertiary" data-aos="fade-down" data-aos-duration="1500">Create Exams With Ease</h1>
-                    <p class="mt-2 mb-4 me-2 text-tertiary" data-aos="fade-up" data-aos-duration="1500">Our powerful software will help you generate multiple-choice questions (MCQs) and answers by uploading PDFs, saving you hours of online searching.</p>
-                    <a href="{{ url_for('upload') }}" class="btn btn-brand me-2" data-aos="fade-up" data-aos-duration="1500">Get Started</a>
-                    <a href="{{ url_for('about') }}" class="btn btn-brand ms-2" data-aos="fade-up" data-aos-duration="1500">Learn With Us</a>
-              </div>  
-            </div>
-        </div>
-    </section>
-    <footer>
-        <div class="container">
-            <div class="row">
-                <p id="footer" class="mt-2 mb-2 text-tertiary text-center">Questify Copyright © 2024. All Rights Reserved.</p>
-            </div>
-        </div>
-    </footer>
-    
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
-    <script src="{{ url_for('static', filename='scripts/index.js') }}"></script>
-  </body>
-</html>
+{% extends "base.html" %}
+{% from "_macros.html" import faq_list, closing, faq_start, faq_material, faq_output, faq_account with context %}
+{% block title %}Questify: postgraduate questions, flashcards and lessons from your material{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Be examined on your own reading</h1>
+      <p class="lede">Give Questify a paper, a chapter or your lecture slides. It writes master's or PhD-level questions, flashcards and a lesson from them, and tells you why each wrong answer is wrong.</p>
+      <div class="actions">
+        {% if current_user.is_authenticated %}
+        <a class="btn btn-big" href="{{ url_for('upload') }}">Make a study set</a>
+        {% else %}
+        <a class="btn btn-big" href="{{ url_for('signup') }}">Sign up free</a>
+        {% endif %}
+        <a class="btn btn-quiet btn-big" href="{{ url_for('how_it_works') }}">How it works</a>
+      </div>
+      <p class="small soft" style="margin-top:1rem">Free. An account is needed to generate. Try the sample question first.</p>
+    </div>
+
+    <form class="question sheet specimen" data-question data-answer="0" aria-label="Sample question">
+      <p class="q-meta"><span>Sample question, research methods</span><span>Analysis</span></p>
+      <fieldset>
+        <legend>One hospital has lower overall survival than another, yet higher survival among both its mild and its severe cases. Which explanation is most consistent with this?</legend>
+        <ul class="options">
+          {% set sample = [
+            ("It treats a larger share of severe cases, so pooling the groups weights the two hospitals differently.", "Severity is linked to both where a patient is treated and whether they survive. This is Simpson's paradox produced by confounding."),
+            ("The subgroups are small, so the stratified results must be noise.", "Small samples add uncertainty, but the reversal follows arithmetically from unequal case mix and can occur with very large samples."),
+            ("Severity is a consequence of the hospital's care, so it should not be stratified on.", "Severity at admission precedes treatment, so the care cannot have caused it. It is a confounder here, not a mediator."),
+            ("The overall figure reflects regression to the mean.", "Regression to the mean concerns repeated measurement after an extreme value. This is a single comparison.")
+          ] %}
+          {% for text, why in sample %}
+          <li class="option">
+            <label><input type="radio" name="sample" value="{{ loop.index0 }}"><span class="opt-text">{{ text }}</span></label>
+            <p class="rationale"><span class="verdict-tag"></span>{{ why }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </fieldset>
+      <p class="result" role="status" data-result></p>
+      <div class="actions js-only">
+        <button class="btn" type="submit" data-check>Check answer</button>
+        <button class="btn btn-quiet" type="button" data-again hidden>Try again</button>
+      </div>
+      <p class="explain">Compare rates within levels of severity, or standardise both hospitals to the same case mix, before ranking them.</p>
+    </form>
+  </section>
+
+  <section class="band split" aria-labelledby="source-title">
+    <div>
+      <h2 id="source-title">Bring the material you actually have</h2>
+      <p class="soft">One source per study set, up to {{ max_upload_mb }} MB, or at least 300 characters of pasted text.</p>
+    </div>
+    <dl class="rows">
+      <div><dt>PDF</dt><dd>Articles, chapters and scans. Up to 10 MB and 100 pages, figures and tables are read too.</dd></div>
+      <div><dt>PowerPoint</dt><dd>Slide text, tables and your speaker notes.</dd></div>
+      <div><dt>Word</dt><dd>Body text and tables from .docx files.</dd></div>
+      <div><dt>Text and Markdown</dt><dd>Your own notes in .txt or .md, or pasted straight into the page.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band" aria-labelledby="ways-title">
+    <h2 id="ways-title">One source, three ways to study it</h2>
+    <div class="ways">
+      <article class="way">
+        <h3>Questions</h3>
+        <p>5 to 20 four-option questions aimed at application and judgement, with a reason for every option and an explanation of the answer.</p>
+        <div class="way-art art-options" aria-hidden="true"><span>A. the tempting one</span><span class="picked">B. the defensible one</span><span>C. the half-true one</span><span>D. the outdated one</span></div>
+      </article>
+      <article class="way">
+        <h3>Flashcards</h3>
+        <p>10 to 30 cards with hints. Flip with the keyboard, shuffle, and go back over the ones you are still learning.</p>
+        <div class="way-art art-card" aria-hidden="true">Confounder or mediator?</div>
+      </article>
+      <article class="way">
+        <h3>Lesson</h3>
+        <p>A readable explanation built from your flashcards, with key points beside the text and questions to check yourself.</p>
+        <div class="way-art art-page" aria-hidden="true"><strong>Why case mix matters</strong>A pooled rate is a weighted average of the rates within each group.</div>
+      </article>
+    </div>
+    <p class="actions" style="margin-top:1.5rem"><a class="btn btn-quiet" href="{{ url_for('features') }}">See every feature</a></p>
+  </section>
+</div>
+
+<section class="stripe" aria-labelledby="level-title">
+  <div class="wrap">
+    <h2 id="level-title">Two levels, and they are different papers</h2>
+    <p class="lede">Choosing PhD does more than make the wording harder. It changes what a question has to do.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison of levels">
+      <table class="compare">
+        <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col">Master's</th><th scope="col">PhD</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A question asks you to</th><td>apply a concept or method to a case you have not seen</td><td>find where the standard rule stops holding</td></tr>
+          <tr><th scope="row">Ideas combined</th><td>at least two</td><td>at least three</td></tr>
+          <tr><th scope="row">Wrong options are</th><td>the right idea used wrongly, or the wrong idea used plausibly</td><td>answers a strong master's graduate could defend</td></tr>
+          <tr><th scope="row">Flashcards probe</th><td>mechanisms, method choice, comparison</td><td>assumptions, limits, rival interpretations</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small soft">These are the instructions given to the model. Check that each set meets them.</p>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="band" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">From source to study set</h2>
+    <ol class="steps steps-4">
+      <li><h3>Create an account</h3><p>A name, an email and a password of at least eight characters.</p></li>
+      <li><h3>Add your material</h3><p>Upload a file or paste text.</p></li>
+      <li><h3>Set the level</h3><p>Master's or PhD, questions, cards or both, and how many.</p></li>
+      <li><h3>Study and check</h3><p>Answer, read the reasoning, verify what matters against your source.</p></li>
+    </ol>
+  </section>
+
+  <section class="band split" aria-labelledby="checks-title">
+    <div>
+      <h2 id="checks-title">What gets a question thrown out</h2>
+      <p class="soft">Generated questions are checked before you see them. These checks catch form, not truth, so your own checking still matters.</p>
+    </div>
+    <ul class="ticks">
+      <li>"All of the above" and similar filler options.</li>
+      <li>Stems that point to "the passage" or "slide 4" and make no sense on their own.</li>
+      <li>Missing explanations, or an option without a reason.</li>
+      <li>Repeated options and near-duplicate questions.</li>
+      <li>Answers that give themselves away by length, which are used only to fill a gap.</li>
+      <li>The correct option is also shuffled, so its position tells you nothing.</li>
+    </ul>
+  </section>
+
+  <section class="band" aria-labelledby="cases-title">
+    <h2 id="cases-title">Where it earns its place</h2>
+    <div class="columns">
+      <article><h3>Before a comprehensive exam</h3><p>Turn each core reading into a paper, and see which arguments you can only recognise and cannot yet use.</p><a href="{{ url_for('use_cases') }}#exams">Exam preparation</a></article>
+      <article><h3>After a dense article</h3><p>Test whether you followed the design and the inference, not just the abstract.</p><a href="{{ url_for('use_cases') }}#reading">Reading and seminars</a></article>
+      <article><h3>Ahead of a viva</h3><p>Use PhD questions on your own chapters to find assumptions an examiner could press.</p><a href="{{ url_for('use_cases') }}#viva">Thesis and viva</a></article>
+      <article><h3>Across a taught module</h3><p>Build flashcards week by week from the slides and keep them in one library.</p><a href="{{ url_for('use_cases') }}#modules">Coursework</a></article>
+      <article><h3>With a study group</h3><p>Export a quiz and argue about the options together.</p><a href="{{ url_for('use_cases') }}#groups">Group study</a></article>
+      <article><h3>When you teach</h3><p>Draft seminar questions from your notes, then edit them in Moodle.</p><a href="{{ url_for('use_cases') }}#teaching">Teaching</a></article>
+    </div>
+  </section>
+
+  <section class="band split" aria-labelledby="take-title">
+    <div>
+      <h2 id="take-title">Keep it, or take it with you</h2>
+      <p class="soft">Your sets are saved to your library. Export them when you would rather work somewhere else.</p>
+    </div>
+    <dl class="rows">
+      <div><dt>Moodle GIFT</dt><dd>Import a quiz into a Moodle question bank.</dd></div>
+      <div><dt>Cards CSV</dt><dd>Import flashcards into Anki or Quizlet.</dd></div>
+      <div><dt>Quiz CSV</dt><dd>Open questions and answers in a spreadsheet.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band split" aria-labelledby="trust-title">
+    <div>
+      <h2 id="trust-title">Plain facts about your material</h2>
+      <p class="soft"><a href="{{ url_for('privacy') }}">Read the privacy notice</a></p>
+    </div>
+    <div>
+      <p>Files and pasted text are processed by Google's Gemini free tier, which uses submitted content to improve its products. Do not upload confidential material, unpublished data or anything that identifies research participants.</p>
+      <p>Questify does not save your file. It saves what was generated, under your account, until you delete it. There are no analytics scripts.</p>
+    </div>
+  </section>
+
+  <section class="band split maker" aria-labelledby="maker-title">
+    <img src="{{ url_for('static', filename='images/saviour.jpg') }}" alt="Portrait of Saviour Assandoh" width="800" height="1000" loading="lazy">
+    <div class="prose">
+      <h2 id="maker-title">Built by a student who ran out of past questions</h2>
+      <p>Saviour Assandoh began Questify at the KNUST School of Business, where past exam questions were hard to find and lecture notes alone made it difficult to judge how well he understood a topic.</p>
+      <p class="actions"><a class="btn btn-quiet" href="{{ url_for('creator') }}">Meet the creator</a></p>
+    </div>
+  </section>
+
+  <section class="band split" aria-labelledby="faq-title">
+    <div>
+      <h2 id="faq-title">Common questions</h2>
+      <p class="soft"><a href="{{ url_for('faq') }}">All questions and answers</a></p>
+    </div>
+    {{ faq_list(faq_start + faq_material[:2] + faq_output[:1] + faq_account[1:2]) }}
+  </section>
+</div>
+{{ closing("Start with the chapter you are least sure of", "Create an account, add one source, and find out what you can actually do with it.") }}
+{% endblock %}

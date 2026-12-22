@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Quiz: {{ study_set.title }} | Questify{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="wrap">
+  {% include "_set_head.html" %}
+  {% if questions %}
+  <div class="quiz-layout" data-quiz>
+    <div>
+      {% for q in questions %}
+      <form class="question sheet" id="q{{ q['number'] }}" data-question data-answer="{{ q['answer_index'] }}">
+        <p class="q-meta"><span>Question {{ q['number'] }} of {{ questions|length }}{% if q['topic'] %}, {{ q['topic'] }}{% endif %}</span><span>{{ (q['cognitive_level'] or '')|capitalize }}</span></p>
+        <fieldset>
+          <legend>{{ q['stem'] }}</legend>
+          <ul class="options">
+            {% for option in q['options'] %}
+            <li class="option">
+              <label><input type="radio" name="q{{ q['number'] }}" value="{{ loop.index0 }}"><span class="opt-text">{{ option }}</span></label>
+              <p class="rationale"><span class="verdict-tag">{% if loop.index0 == q['answer_index'] %}Correct answer{% endif %}</span>{{ q['option_rationales'][loop.index0] if q['option_rationales'] and loop.index0 < q['option_rationales']|length else '' }}</p>
+            </li>
+            {% endfor %}
+          </ul>
+        </fieldset>
+        <p class="result" role="status" data-result></p>
+        <div class="actions js-only">
+          <button class="btn" type="submit" data-check>Check answer</button>
+          <button class="btn btn-quiet" type="button" data-again hidden>Try again</button>
+        </div>
+        <div class="explain">{{ q['explanation'] }}</div>
+      </form>
+      {% endfor %}
+    </div>
+    <aside class="rail js-only" aria-label="Your progress">
+      <p class="score" data-score>0 / {{ questions|length }}</p>
+      <p class="small soft" data-score-note role="status">No answers checked yet.</p>
+      <ul class="map">
+        {% for q in questions %}<li><a href="#q{{ q['number'] }}" data-map="q{{ q['number'] }}" aria-label="Question {{ q['number'] }}, not answered">{{ q['number'] }}</a></li>{% endfor %}
+      </ul>
+      <button type="button" class="btn btn-quiet" data-retry-missed hidden>Retry missed questions</button>
+      <button type="button" class="btn btn-quiet" data-retry-all>Start over</button>
+    </aside>
+  </div>
+  {% else %}
+  <p>This study set has no questions.</p>
+  <a class="btn" href="{{ url_for('upload') }}">Make a study set</a>
+  {% endif %}
+</div>
+{% endblock %}

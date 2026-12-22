@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Lesson: {{ lesson['title'] or study_set.title }} | Questify{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="wrap">
+  {% include "_set_head.html" %}
+  <div class="lesson-layout">
+    <nav class="toc" aria-label="In this lesson">
+      <ol>
+        {% for s in lesson['sections'] %}<li><a href="#s{{ loop.index }}">{{ s['heading'] }}</a></li>{% endfor %}
+        {% if lesson['check_yourself'] %}<li><a href="#check">Check yourself</a></li>{% endif %}
+      </ol>
+    </nav>
+    <article>
+      <h2>{{ lesson['title'] }}</h2>
+      <p class="lede">{{ lesson['overview'] }}</p>
+      {% for s in lesson['sections'] %}
+      <section class="lesson-section" id="s{{ loop.index }}">
+        <h2>{{ s['heading'] }}</h2>
+        <div class="body-text">{% for para in (s['body'] or '').split('\n\n') if para.strip() %}<p>{{ para.strip() }}</p>{% endfor %}</div>
+        {% if s['key_points'] %}
+        <aside class="key-points">
+          <h3>Key points</h3>
+          <ul>{% for point in s['key_points'] %}<li>{{ point }}</li>{% endfor %}</ul>
+        </aside>
+        {% endif %}
+      </section>
+      {% endfor %}
+      {% if lesson['check_yourself'] %}
+      <section class="checks" id="check" aria-labelledby="check-title">
+        <h2 id="check-title">Check yourself</h2>
+        <p class="soft">Answer in your head or on paper before you open each one.</p>
+        {% for item in lesson['check_yourself'] %}
+        <details><summary>{{ item['question'] }}</summary><p>{{ item['answer'] }}</p></details>
+        {% endfor %}
+      </section>
+      {% endif %}
+      <p class="actions" style="margin-top:2rem">
+        {% if study_set.has_quiz %}<a class="btn" href="{{ url_for('quiz', token=study_set.token) }}">Take the quiz</a>{% endif %}
+        {% if study_set.has_cards %}<a class="btn btn-quiet" href="{{ url_for('flashcards', token=study_set.token) }}">Review the flashcards</a>{% endif %}
+      </p>
+    </article>
+  </div>
+</div>
+{% endblock %}

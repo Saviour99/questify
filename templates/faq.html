@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, closing, faq_list, faq_start, faq_material, faq_output, faq_account with context %}
+{% block title %}Frequently asked questions | Questify{% endblock %}
+{% block content %}
+{{ page_head("Frequently asked questions", "Short answers about accounts, material, output and privacy.") }}
+<div class="wrap doc">
+  <nav class="toc" aria-label="On this page">
+    <ol><li><a href="#start">Getting started</a></li><li><a href="#material">Your material</a></li><li><a href="#output">What you get</a></li><li><a href="#account">Account and privacy</a></li></ol>
+  </nav>
+  <div>
+    {% for id, title, items in [('start', 'Getting started', faq_start), ('material', 'Your material', faq_material), ('output', 'What you get', faq_output), ('account', 'Account and privacy', faq_account)] %}
+    <section id="{{ id }}" class="doc-section"><h2>{{ title }}</h2>{{ faq_list(items) }}</section>
+    {% endfor %}
+    <p>Still stuck? Visit the <a href="{{ url_for('help_centre') }}">help centre</a> or <a href="{{ url_for('contact') }}">send us a message</a>.</p>
+  </div>
+</div>
+{{ closing("Ready to try it", "An account is free and takes a minute.") }}
+{% endblock %}

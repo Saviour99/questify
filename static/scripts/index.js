@@ -1,104 +1,462 @@
-/* Handles the animations on the pages */
-AOS.init();
+/* Questify front end. No dependencies; each block runs only if its markup exists. */
+(() => {
+  "use strict";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-const form = document.querySelector(".upload-main");
-const input = document.querySelector("#file-upload");
-const uploadingFile = document.querySelector(".uploading-area");
-const uploadedFile = document.querySelector(".uploaded-area");
-
-/* Handles the file upload on the pages */
-form.addEventListener("click", () => {
-    input.click();
-});
-
-input.onchange = ({target}) => {
-    let file = target.files[0];            /* Getting the file */
-    if (file) {
-        let fileName = file.name;          /* Name of the file */
-        if (fileName.length >= 12){
-            let splitName = fileName.split(".");
-            fileName = splitName[0].substring(0, 11) + "... ." + splitName[1];
-        }
-        uploadFile(fileName);              /* Calling uploadFile pass it as an argument */
-    }
-};
-
-/* Handles the file loading on the pages */
-function uploadFile(name) {
-    let xhr = new XMLHttpRequest();         /* craeting a new xml object */
-    xhr.upload.addEventListener("progress", ({loaded, total}) => {
-        let fileLoaded = Math.floor((loaded / total) * 100) /* Getting the percentage of the file size */
-        let fileTotal = Math.floor(total / 1000) /* Getting the file size in KB */
-        let fileSize;
-        // If file size is less than 1024 add KB else convert file size from KM to MB.
-        (fileTotal < 1024) ? fileSize = fileTotal + " KB" : fileSize = (loaded / (1024 * 1024)).toFixed(2) + " MB";
-        console.log(fileLoaded, fileTotal);
-        
-        let uploadinHTML = `<div class="row">
-                                <div class="uploading-row">
-                                    <i class="fa-solid fa-file-alt"></i>
-                                    <div class="content">
-                                        <div class="details">
-                                            <span class="info">Uploading File ...</span>
-                                            <span class="percent">${fileLoaded}%</span>
-                                        </div>
-                                        <div class="progress-bar">
-                                            <div class="progress" style="width: ${fileLoaded}%"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>`;
-
-        uploadingFile.innerHTML = uploadinHTML;
-
-        if (loaded == total){
-            uploadingFile.innerHTML = "";
-            let uploadedHTML = `<div class="row">
-                                    <div class="content">
-                                        <i class="fa-solid fa-file-alt icon1"></i>
-                                        <div class="details">
-                                            <span class="info">${name} - Uploaded.</span>
-                                            <span class="size">${fileSize}</span>
-                                        </div>
-                                        <i class="fa-solid fa-check check"></i>
-                                    </div>
-                                </div>`;
-
-        uploadedFile.innerHTML = uploadedHTML;
-        }
+  /* Navigation: dropdown groups and the mobile menu */
+  const menuBtn = $(".menu-btn");
+  const groups = $$(".has-menu");
+  const setGroup = (group, open) => {
+    group.classList.toggle("open", open);
+    $(".menu-top", group).setAttribute("aria-expanded", String(open));
+  };
+  const closeGroups = (except) => groups.forEach((g) => { if (g !== except) setGroup(g, false); });
+  groups.forEach((group) => {
+    const top = $(".menu-top", group);
+    top.addEventListener("click", () => {
+      closeGroups(group);
+      setGroup(group, !group.classList.contains("open"));
     });
-    xhr.open("POST", "/upload/");
-    let formData = new FormData();      /* Creating a new formData object */
-    formData.append('file', input.files[0]);
-    xhr.send(formData);
-}
-
-/* Handle show and hide results */
-function toggleResults() {
-    const showResultButton = document.querySelector("#show-results-btn");
-    const correctAnswers = document.getElementsByClassName('correct-answer');
-    
-    let isShowing = showResultButton.getAttribute('data-showing') === 'true';
-
-    if (isShowing) {
-        // Hide results
-        for (let i = 0; i < correctAnswers.length; i++) {
-            correctAnswers[i].style.display = 'none';
-        }
-        // Update the button's text and style
-        showResultButton.textContent = "Show Results";
-        showResultButton.classList.remove('btn-secondary');
-        showResultButton.classList.add('btn-primary');
-        showResultButton.setAttribute('data-showing', 'false');
-    } else {
-        // Show results
-        for (let i = 0; i < correctAnswers.length; i++) {
-            correctAnswers[i].style.display = 'block';
-        }
-        // Update the button's text and style
-        showResultButton.textContent = "Hide Results";
-        showResultButton.classList.remove('btn-primary');
-        showResultButton.classList.add('btn-secondary');
-        showResultButton.setAttribute('data-showing', 'true');
+    group.addEventListener("focusout", (e) => {
+      if (e.relatedTarget && !group.contains(e.relatedTarget)) setGroup(group, false);
+    });
+    /* A link to an anchor on the same page does not reload, so close by hand. */
+    $$("a", group).forEach((a) => a.addEventListener("click", () => setGroup(group, false)));
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".has-menu")) closeGroups(); });
+  const nav = $("#site-nav");
+  const setOpen = (open) => {
+    nav.classList.toggle("open", open);
+    menuBtn.setAttribute("aria-expanded", String(open));
+  };
+  if (menuBtn) menuBtn.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const openGroup = groups.find((g) => g.classList.contains("open"));
+    if (openGroup) {
+      setGroup(openGroup, false);
+      $(".menu-top", openGroup).focus();
+    } else if (menuBtn && nav.classList.contains("open")) {
+      setOpen(false);
+      menuBtn.focus();
     }
-}
+  });
+
+  /* Show or hide a password */
+  $$("[data-reveal]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const field = $("input[name=password]", button.form);
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      button.setAttribute("aria-pressed", String(show));
+      button.textContent = show ? "Hide password" : "Show password";
+    });
+  });
+
+  /* Short forms: ignore a second submit */
+  $$("[data-once]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (form.dataset.sending) { e.preventDefault(); return; }
+      form.dataset.sending = "true";
+    });
+  });
+  window.addEventListener("pageshow", () => $$("[data-once]").forEach((f) => { delete f.dataset.sending; }));
+
+  /* Library title filter */
+  const finder = $("[data-filter-sets]");
+  if (finder) {
+    finder.addEventListener("input", () => {
+      const term = finder.value.trim().toLowerCase();
+      let shown = 0;
+      $$("[data-title]").forEach((item) => {
+        item.hidden = !item.dataset.title.includes(term);
+        if (!item.hidden) shown += 1;
+      });
+      $("[data-filter-empty]").hidden = shown > 0;
+    });
+  }
+
+  /* Copy the study set link */
+  const copyBtn = $("[data-copy-link]");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const status = $("[data-copy-status]");
+      try {
+        await navigator.clipboard.writeText(location.href);
+        status.textContent = "Link copied";
+      } catch (err) {
+        status.textContent = "Copy the address from your browser's address bar";
+      }
+    });
+  }
+
+  /* Questions: the home page sample and the quiz */
+  const questions = $$("[data-question]");
+  const quiz = $("[data-quiz]");
+
+  const updateScore = () => {
+    if (!quiz) return;
+    let right = 0;
+    let done = 0;
+    questions.forEach((q) => {
+      const link = $(`[data-map="${q.id}"]`, quiz);
+      const checked = q.classList.contains("checked");
+      const correct = checked && q.dataset.correct === "true";
+      if (checked) done += 1;
+      if (correct) right += 1;
+      link.className = checked ? (correct ? "good" : "bad") : "";
+      const state = checked ? (correct ? "correct" : "incorrect") : "not answered";
+      link.setAttribute("aria-label", `Question ${link.textContent.trim()}, ${state}`);
+    });
+    const total = questions.length;
+    $("[data-score]", quiz).textContent = `${right} / ${total}`;
+    let note = `${done} of ${total} checked.`;
+    if (done === 0) note = "No answers checked yet.";
+    if (done === total) note = `Finished: ${Math.round((right / total) * 100)}% correct.`;
+    $("[data-score-note]", quiz).textContent = note;
+    $("[data-retry-missed]", quiz).hidden = done === right;
+  };
+
+  const resetQuestion = (q) => {
+    q.reset();
+    q.classList.remove("checked");
+    delete q.dataset.correct;
+    $$("input", q).forEach((i) => { i.disabled = false; });
+    $$(".option", q).forEach((o) => o.classList.remove("is-right", "is-wrong"));
+    $$(".verdict-tag", q).forEach((t) => { if (t.dataset.original !== undefined) t.textContent = t.dataset.original; });
+    const result = $("[data-result]", q);
+    result.textContent = "";
+    result.className = "result";
+    $("[data-check]", q).hidden = false;
+    $("[data-again]", q).hidden = true;
+  };
+
+  questions.forEach((q) => {
+    q.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (q.classList.contains("checked")) return;
+      const picked = $("input:checked", q);
+      const result = $("[data-result]", q);
+      if (!picked) {
+        result.textContent = "Choose an option first.";
+        result.className = "result bad";
+        return;
+      }
+      const answer = Number(q.dataset.answer);
+      const correct = Number(picked.value) === answer;
+      q.dataset.correct = String(correct);
+      q.classList.add("checked");
+      $$(".option", q).forEach((option, i) => {
+        const tag = $(".verdict-tag", option);
+        tag.dataset.original = tag.textContent;
+        const chosen = Number(picked.value) === i;
+        if (i === answer) {
+          option.classList.add("is-right");
+          tag.textContent = chosen ? "Your answer, correct" : "Correct answer";
+        } else if (chosen) {
+          option.classList.add("is-wrong");
+          tag.textContent = "Your answer, incorrect";
+        }
+      });
+      $$("input", q).forEach((i) => { i.disabled = true; });
+      result.textContent = correct ? "Correct." : `Not quite. The answer is ${"ABCD"[answer]}.`;
+      result.className = `result ${correct ? "good" : "bad"}`;
+      $("[data-check]", q).hidden = true;
+      const again = $("[data-again]", q);
+      again.hidden = false;
+      again.focus({ preventScroll: true });
+      updateScore();
+    });
+    $("[data-again]", q).addEventListener("click", () => {
+      resetQuestion(q);
+      $("input", q).focus();
+      updateScore();
+    });
+  });
+
+  if (quiz) {
+    const retry = (list) => {
+      if (!list.length) return;
+      list.forEach(resetQuestion);
+      updateScore();
+      list[0].scrollIntoView();
+      $("input", list[0]).focus({ preventScroll: true });
+    };
+    questions.forEach(resetQuestion); /* browsers may restore radios on reload */
+    $("[data-retry-all]", quiz).addEventListener("click", () => retry(questions));
+    $("[data-retry-missed]", quiz).addEventListener("click", () =>
+      retry(questions.filter((q) => q.dataset.correct === "false")));
+    updateScore();
+  }
+
+  /* Flashcards */
+  const deck = $("[data-deck]");
+  if (deck) {
+    const cards = JSON.parse($("#cards-data").textContent).map((c, id) => ({ ...c, id }));
+    const key = `questify:cards:${deck.dataset.deck}`;
+    let marks = {};
+    try { marks = JSON.parse(localStorage.getItem(key)) || {}; } catch (err) { /* storage unavailable */ }
+    const save = () => { try { localStorage.setItem(key, JSON.stringify(marks)); } catch (err) { /* ignore */ } };
+
+    let order = cards.slice();
+    let index = 0;
+    let onlyUnknown = false;
+    const card = $("[data-card]", deck);
+    const announce = $("[data-announce]", deck);
+    const filterBtn = $("[data-filter]", deck);
+
+    const flip = (on) => {
+      const c = order[index];
+      if (!c) return;
+      card.classList.toggle("flipped", on);
+      $(".face-front", card).setAttribute("aria-hidden", String(on));
+      $(".face-back", card).setAttribute("aria-hidden", String(!on));
+      announce.textContent = on ? `Answer: ${c.back}` : c.front;
+    };
+
+    const tally = () => {
+      const values = cards.map((c) => marks[c.id]);
+      const known = values.filter((v) => v === "known").length;
+      const learning = values.filter((v) => v === "learning").length;
+      $("[data-tally]", deck).textContent = `${known} known, ${learning} still learning`;
+      $(".meter .known", deck).style.width = `${(known / cards.length) * 100}%`;
+      $(".meter .learning", deck).style.width = `${(learning / cards.length) * 100}%`;
+    };
+
+    const show = () => {
+      const c = order[index];
+      /* Reset to the front without animating, so the next answer never flashes. */
+      const inner = $(".card-inner", card);
+      inner.style.transition = "none";
+      card.classList.remove("flipped");
+      void inner.offsetWidth;
+      inner.style.transition = "";
+      $(".face-front", card).setAttribute("aria-hidden", "false");
+      $(".face-back", card).setAttribute("aria-hidden", "true");
+
+      const hint = $("[data-hint]", deck);
+      const hintBtn = $("[data-hint-btn]", deck);
+      hint.hidden = true;
+      hint.textContent = c && c.hint ? c.hint : "";
+      hintBtn.hidden = !(c && c.hint);
+      $("[data-topic]", deck).textContent = c ? c.topic || "" : "";
+      $("[data-front]", deck).textContent = c ? c.front : "You have marked every card as known.";
+      $("[data-back]", deck).textContent = c ? c.back : "";
+      $("[data-position]", deck).textContent = c ? `Card ${index + 1} of ${order.length}` : "Deck complete";
+      $$("[data-mark]", deck).forEach((b) => {
+        b.disabled = !c;
+        b.setAttribute("aria-pressed", String(!!c && marks[c.id] === b.dataset.mark));
+      });
+      $("[data-prev]", deck).disabled = order.length < 2;
+      $("[data-next]", deck).disabled = order.length < 2;
+      announce.textContent = c ? c.front : "You have marked every card as known.";
+      tally();
+    };
+
+    const move = (step) => {
+      if (!order.length) return;
+      index = (index + step + order.length) % order.length;
+      show();
+    };
+
+    const mark = (value) => {
+      const c = order[index];
+      if (!c) return;
+      marks[c.id] = value;
+      save();
+      if (onlyUnknown && value === "known") {
+        order.splice(index, 1);
+        if (index >= order.length) index = 0;
+        show();
+      } else {
+        move(1);
+      }
+    };
+
+    const rebuild = () => {
+      order = onlyUnknown ? cards.filter((c) => marks[c.id] !== "known") : cards.slice();
+      index = 0;
+      filterBtn.setAttribute("aria-pressed", String(onlyUnknown));
+      filterBtn.textContent = onlyUnknown ? "Study all cards" : "Study only cards I don't know yet";
+      show();
+    };
+
+    card.addEventListener("click", () => flip(!card.classList.contains("flipped")));
+    $("[data-hint-btn]", deck).addEventListener("click", (e) => {
+      e.currentTarget.hidden = true;
+      $("[data-hint]", deck).hidden = false;
+      announce.textContent = `Hint: ${order[index].hint}`;
+    });
+    $("[data-prev]", deck).addEventListener("click", () => move(-1));
+    $("[data-next]", deck).addEventListener("click", () => move(1));
+    $$("[data-mark]", deck).forEach((b) => b.addEventListener("click", () => mark(b.dataset.mark)));
+    $("[data-shuffle]", deck).addEventListener("click", () => {
+      for (let i = order.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      index = 0;
+      show();
+      announce.textContent = "Deck shuffled.";
+    });
+    filterBtn.addEventListener("click", () => { onlyUnknown = !onlyUnknown; rebuild(); });
+    $("[data-reset]", deck).addEventListener("click", () => { marks = {}; save(); rebuild(); });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest("input, textarea, select")) return;
+      /* Space and Enter keep their normal job on other buttons and links. */
+      const onControl = e.target.closest("button, a, summary");
+      if (e.key === " " && (!onControl || onControl === card)) {
+        e.preventDefault();
+        if (!e.repeat) flip(!card.classList.contains("flipped"));
+      } else if (e.key === "ArrowRight") { e.preventDefault(); move(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
+      else if (e.key.toLowerCase() === "k") mark("known");
+      else if (e.key.toLowerCase() === "l") mark("learning");
+    });
+    /* Stop the button's own space-bar click from flipping a second time. */
+    card.addEventListener("keyup", (e) => { if (e.key === " ") e.preventDefault(); });
+
+    show();
+  }
+
+  /* Slow generation forms: one submit, elapsed time, no invented percentage */
+  const startBusy = (form) => {
+    form.dataset.sending = "true";
+    const busy = $("[data-busy]", form);
+    const button = $("[data-submit]", form);
+    busy.hidden = false;
+    button.disabled = true;
+    button.dataset.label = button.textContent;
+    button.textContent = "Generating";
+    const start = Date.now();
+    form.timer = setInterval(() => {
+      $("[data-elapsed]", busy).textContent = Math.round((Date.now() - start) / 1000);
+    }, 1000);
+    busy.scrollIntoView({ block: "nearest" });
+  };
+  const stopBusy = (form) => {
+    if (form.dataset.sending !== "true") return;
+    delete form.dataset.sending;
+    clearInterval(form.timer);
+    $("[data-busy]", form).hidden = true;
+    const button = $("[data-submit]", form);
+    button.disabled = false;
+    button.textContent = button.dataset.label;
+  };
+  /* Coming back with the Back button restores the page as it was left. */
+  window.addEventListener("pageshow", () => $$("[data-upload], [data-generate]").forEach(stopBusy));
+
+  $$("[data-generate]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (form.dataset.sending) { e.preventDefault(); return; }
+      startBusy(form);
+    });
+  });
+
+  /* Upload */
+  const form = $("[data-upload]");
+  if (form) {
+    const input = $("input[type=file]", form);
+    const textarea = $("textarea", form);
+    const drop = $("[data-drop]", form);
+    const chosen = $("[data-chosen]", form);
+    const errorBox = $("[data-form-error]");
+    const tabs = $$("[role=tab]", form);
+    const maxMb = Number(form.dataset.maxMb) || 20;
+    let source = "file";
+
+    const showError = (message) => {
+      errorBox.hidden = !message;
+      $("p", errorBox).textContent = message;
+      if (message) errorBox.scrollIntoView({ block: "center" });
+    };
+
+    const fileProblem = (file) => {
+      if (!/\.(pdf|pptx|docx|txt|md)$/i.test(file.name)) return "That file type is not supported. Use PDF, PPTX, DOCX, TXT or MD.";
+      if (file.size > maxMb * 1024 * 1024) return `That file is larger than ${maxMb} MB. Choose a smaller file or paste the key text.`;
+      if (file.size === 0) return "That file is empty. Choose another one.";
+      return "";
+    };
+
+    const showFile = () => {
+      const file = input.files[0];
+      chosen.hidden = !file;
+      if (!file) return;
+      const problem = fileProblem(file);
+      if (problem) {
+        input.value = "";
+        chosen.hidden = true;
+        showError(problem);
+        return;
+      }
+      const size = file.size < 1048576 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(1)} MB`;
+      $("span", chosen).textContent = `Selected: ${file.name} (${size})`;
+      showError("");
+    };
+
+    /* Only the visible source is submitted: the other control is disabled. */
+    const selectSource = (name) => {
+      source = name;
+      tabs.forEach((tab) => {
+        const on = tab.id === `tab-${name}`;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        $(`#${tab.getAttribute("aria-controls")}`).hidden = !on;
+      });
+      input.disabled = name !== "file";
+      textarea.disabled = name !== "text";
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => selectSource(tab.id.slice(4)));
+      tab.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        const next = tabs[(i + 1) % tabs.length];
+        selectSource(next.id.slice(4));
+        next.focus();
+      });
+    });
+    selectSource(textarea.value.trim() ? "text" : "file");
+
+    input.addEventListener("change", showFile);
+    $("[data-clear]", form).addEventListener("click", () => { input.value = ""; showFile(); input.focus(); });
+
+    ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (e) => {
+      e.preventDefault();
+      drop.classList.add("over");
+    }));
+    ["dragleave", "drop"].forEach((type) => drop.addEventListener(type, () => drop.classList.remove("over")));
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      if (!e.dataTransfer.files.length) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(e.dataTransfer.files[0]);
+      input.files = transfer.files;
+      showFile();
+    });
+    /* A file dropped just outside the zone should not replace the page. */
+    ["dragover", "drop"].forEach((type) => window.addEventListener(type, (e) => e.preventDefault()));
+
+    const syncCounts = () => {
+      const mode = $("input[name=mode]:checked", form).value;
+      $$("[data-for]", form).forEach((set) => { set.hidden = mode !== "both" && mode !== set.dataset.for; });
+    };
+    $$("input[name=mode]", form).forEach((r) => r.addEventListener("change", syncCounts));
+    syncCounts();
+
+    form.addEventListener("submit", (e) => {
+      if (form.dataset.sending) { e.preventDefault(); return; }
+      let problem = "";
+      if (source === "file") {
+        problem = input.files[0] ? fileProblem(input.files[0]) : "Choose a file, or switch to Paste text.";
+      } else if (!textarea.value.trim()) {
+        problem = "Paste some text first, or switch to Upload a file.";
+      }
+      if (problem) { e.preventDefault(); showError(problem); return; }
+      showError("");
+      startBusy(form);
+    });
+  }
+})();

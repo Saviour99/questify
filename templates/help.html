@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, faq_list with context %}
+{% block title %}Help centre | Questify{% endblock %}
+{% block content %}
+{{ page_head("Help centre", "Step-by-step guides, and what to do when something goes wrong.") }}
+<div class="wrap">
+  <div class="columns topics">
+    <article><h2><a href="#start">Getting started</a></h2><p>Account, first set, studying.</p></article>
+    <article><h2><a href="#exports">Exporting</a></h2><p>Moodle, Anki, Quizlet, spreadsheets.</p></article>
+    <article><h2><a href="#troubleshooting">Troubleshooting</a></h2><p>Upload, limit and login problems.</p></article>
+  </div>
+</div>
+<div class="wrap doc band">
+  <nav class="toc" aria-label="On this page">
+    <ol><li><a href="#start">Getting started</a></li><li><a href="#study">Studying a set</a></li><li><a href="#exports">Exporting</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#contact-help">Contact</a></li></ol>
+  </nav>
+  <div>
+    <section id="start" class="doc-section">
+      <h2>Getting started</h2>
+      <ol>
+        <li><a href="{{ url_for('signup') }}">Create an account</a> with your name, email and a password of at least eight characters.</li>
+        <li>Open <a href="{{ url_for('upload') }}">Make a study set</a>.</li>
+        <li>Add a file or paste text, choose your options and select Generate.</li>
+        <li>Wait on the page. This usually takes two to three minutes.</li>
+      </ol>
+    </section>
+    <section id="study" class="doc-section">
+      <h2>Studying a set</h2>
+      <p>In a quiz, select an option and choose Check answer. With a keyboard, use <kbd>Tab</kbd> to reach the options, the arrow keys to move between them and <kbd>Enter</kbd> to check.</p>
+      <p>On flashcards, <kbd>Space</kbd> flips, <kbd>&larr;</kbd> and <kbd>&rarr;</kbd> move, <kbd>K</kbd> marks a card known and <kbd>L</kbd> still learning. Marks stay in the browser you used.</p>
+    </section>
+    <section id="exports" class="doc-section">
+      <h2>Exporting</h2>
+      <p>Open a set, or your <a href="{{ url_for('library') }}">library</a>, and choose an export.</p>
+      <h3>Moodle</h3>
+      <p>Download the Moodle GIFT file. In your course's question bank choose Import, select GIFT format and upload the file. Review the questions before using them.</p>
+      <h3>Anki</h3>
+      <p>Download the cards CSV. In Anki choose File, then Import, select the file and check that the columns map to Front and Back.</p>
+      <h3>Quizlet and spreadsheets</h3>
+      <p>Open the CSV in a spreadsheet, or copy its columns into Quizlet's import box.</p>
+    </section>
+    <section id="troubleshooting" class="doc-section">
+      <h2>Troubleshooting</h2>
+      {{ faq_list([
+        ("My file is rejected", "Check the type (PDF, .pptx, .docx, .txt, .md) and that it is under " ~ max_upload_mb ~ " MB. Old .ppt and .doc files need saving in the newer format first."),
+        ("Hardly any text could be read from my PDF", "It is probably scanned images and too large to be sent whole. Keep scans under 10 MB and 100 pages, or split the file."),
+        ("My PDF is password protected", "Remove the password, save a copy and upload that."),
+        ("I have generated several sets recently", "You reached the limit of 5 requests in 10 minutes or 20 a day. Wait and try again."),
+        ("Generation failed or timed out", "Google's free service may be busy or out of quota. Wait a few minutes, then try with shorter material."),
+        ("A set is missing from my library", "Check that you are logged in with the same email. A set that failed to generate is not saved."),
+        ("I cannot log in", "Check the email spelling and password. There is no automated reset, so contact us if you are locked out.")
+      ]) }}
+    </section>
+    <section id="contact-help" class="doc-section">
+      <h2>Contact</h2>
+      <p>Use the <a href="{{ url_for('contact') }}">contact form</a> and say what you were doing, the file type and the message you saw. Do not attach confidential material.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

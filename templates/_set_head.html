@@ -1,0 +1,32 @@
+{# Shared header for quiz, flashcards and lesson. Expects study_set. #}
+{% from "_macros.html" import exports, delete_set with context %}
+<header class="set-head">
+  <h1>{{ study_set.title }}</h1>
+  <ul class="set-meta">
+    <li>{{ 'PhD' if study_set.difficulty == 'phd' else "Master's" }} level</li>
+    {% if study_set.filename %}<li>From {{ study_set.filename }}</li>{% endif %}
+    {% if study_set.created_at %}<li>Made <time datetime="{{ study_set.created_at.isoformat() }}">{{ study_set.created_at.strftime('%d %B %Y') }}</time></li>{% endif %}
+  </ul>
+  <div class="set-tools">
+    {% if study_set.user_id|default(none) %}
+    <span class="small soft">Saved in <a href="{{ url_for('library') }}">your library</a>.</span>
+    {% else %}
+    <span class="small soft">This set is not tied to an account: keep its link to come back.</span>
+    {% endif %}
+    <button type="button" class="linklike small js-only" data-copy-link>Copy link</button>
+    <span class="small" role="status" data-copy-status></span>
+  </div>
+  {% if current_user.is_authenticated %}
+  <div class="set-actions">
+    <span class="small soft">Export:</span>
+    {{ exports(study_set.token, study_set.has_quiz, study_set.has_cards) }}
+    {% if study_set.user_id|default(none) %}{{ delete_set(study_set.token) }}{% endif %}
+  </div>
+  {% endif %}
+  <nav class="set-tabs" aria-label="Study set">
+    {% if study_set.has_quiz %}<a href="{{ url_for('quiz', token=study_set.token) }}"{% if request.endpoint == 'quiz' %} aria-current="page"{% endif %}>Quiz</a>{% endif %}
+    {% if study_set.has_cards %}<a href="{{ url_for('flashcards', token=study_set.token) }}"{% if request.endpoint in ('flashcards', 'create_lesson') %} aria-current="page"{% endif %}>Flashcards</a>{% endif %}
+    {% if study_set.has_lesson %}<a href="{{ url_for('lesson', token=study_set.token) }}"{% if request.endpoint == 'lesson' %} aria-current="page"{% endif %}>Lesson</a>{% endif %}
+  </nav>
+</header>
+{% if study_set.notice %}<div class="note"><p>{{ study_set.notice }}</p></div>{% endif %}

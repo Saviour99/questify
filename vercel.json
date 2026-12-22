@@ -1,18 +1,9 @@
 {
-    "version": 2,
-    "builds": [
-      {
-        "src": "wsgi.py",
-        "use": "@vercel/python",
-        "config": {
-          "maxLambdaSize": "50mb"
-        }
-      }
-    ],
-    "routes": [
-      {
-        "src": "/(.*)",
-        "dest": "wsgi.py"
-      }
-    ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,docs/**,graphify-out/**,venv/**}"
+    }
   }
+}
