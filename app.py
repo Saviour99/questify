@@ -13,13 +13,6 @@ from datetime import datetime
 # Load environment variables from .env file
 load_dotenv()
 
-# Debug: Print environment variables
-print("DB_USERNAME:", os.getenv('DB_USERNAME'))
-print("DB_PASSWORD:", os.getenv('DB_PASSWORD'))
-print("DB_NAME:", os.getenv('DB_NAME'))
-print("DB_HOST:", os.getenv('DB_HOST'))
-print("DB_PORT:", os.getenv('DB_PORT'))
-
 # Retrieve environment variables
 DB_USERNAME = os.getenv('DB_USERNAME')
 DB_PASSWORD = os.getenv('DB_PASSWORD')
@@ -34,8 +27,6 @@ app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = f'mysql+mysqlconnector://{DB_USERNAME}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-
-print("Database URI:", app.config['SQLALCHEMY_DATABASE_URI'])
 
 # Create the SQLAlchemy db instance
 db = SQLAlchemy(app)
