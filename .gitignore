@@ -1,7 +1,27 @@
+# Secrets
 .env
-.vercel
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json
+
+# Local data
+instance/
+*.db
+*.sqlite3
+uploads/
+
+# Tooling and caches
 __pycache__/
 *.pyc
 .venv/
-instance/
+venv/
+.pytest_cache/
+node_modules/
+.vercel
+.DS_Store
+.vscode/
 graphify-out/
+docs/superpowers/
