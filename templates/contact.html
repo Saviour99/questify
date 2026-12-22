@@ -1,13 +1,55 @@
 {% extends "base.html" %}
+{% from "_macros.html" import page_head with context %}
 {% block title %}Contact Questify{% endblock %}
 {% block content %}
-<div class="wrap narrow">
-  <h1>Contact</h1>
-  <p class="lede">Questions, feedback, or a generated answer that looks wrong? Get in touch.</p>
-  <ul class="contact-list">
-    <li><span>Email</span><a href="mailto:questify@gmail.com">questify@gmail.com</a></li>
-    <li><span>Phone</span><a href="tel:+233245503920">+233 245503920</a></li>
-    <li><span>WhatsApp</span><a href="https://wa.me/233245503920" rel="noopener">+233 245503920</a></li>
-  </ul>
+{% set f = form|default({}, true) %}
+{% set error = error|default(none) %}
+{% set sent = sent|default(false) %}
+{{ page_head("Contact", "Questions, feedback, or a generated answer that looks wrong? Write to us.") }}
+<div class="wrap split-form">
+  <div>
+    {% if sent %}
+    <div class="success" role="status">
+      <h2>Message received</h2>
+      <p>Thank you. It has been saved and we will reply to the email address you gave.</p>
+      <a class="btn btn-quiet" href="{{ url_for('contact') }}">Write another message</a>
+    </div>
+    {% else %}
+    {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    <form class="form sheet" method="post" action="{{ url_for('contact') }}" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="pair">
+        <label class="field">Your name<input type="text" name="name" autocomplete="name" maxlength="100" required value="{{ f.get('name', '') }}"></label>
+        <label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required value="{{ f.get('email', '') }}"></label>
+      </div>
+      <label class="field">Topic
+        <select name="topic">
+          {% for value, label in [('general', 'General question'), ('support', 'Help with a problem'), ('feedback', 'Feedback'), ('bug', 'Report a bug'), ('partnership', 'Partnership')] %}
+          <option value="{{ value }}"{% if f.get('topic') == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">Message<textarea name="message" maxlength="5000" required>{{ f.get('message', '') }}</textarea></label>
+      <div class="trap" aria-hidden="true"><label>Leave this field empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <p class="small soft">We store your name, email and message so that we can reply. See the <a href="{{ url_for('privacy') }}">privacy notice</a>.</p>
+      <div class="actions"><button class="btn btn-big" type="submit">Send message</button></div>
+    </form>
+    {% endif %}
+  </div>
+  <aside>
+    <h2>Reach us directly</h2>
+    <ul class="contact-list">
+      <li><span>Email</span><a href="mailto:questify@gmail.com">questify@gmail.com</a></li>
+      <li><span>Phone</span><a href="tel:+233245503920">+233 245503920</a></li>
+      <li><span>WhatsApp</span><a href="https://wa.me/233245503920" rel="noopener">+233 245503920</a></li>
+    </ul>
+    <h3>So we can help quickly</h3>
+    <ul class="ticks">
+      <li><strong>Problem:</strong> the file type, what you did and the exact message.</li>
+      <li><strong>Wrong answer:</strong> the question and why you think it is wrong.</li>
+      <li><strong>Password:</strong> write from the email on your account.</li>
+    </ul>
+    <p>Many answers are in the <a href="{{ url_for('faq') }}">FAQ</a> and the <a href="{{ url_for('help_centre') }}">help centre</a>.</p>
+  </aside>
 </div>
 {% endblock %}

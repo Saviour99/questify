@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head with context %}
+{% block title %}Terms of use | Questify{% endblock %}
+{% block content %}
+{{ page_head("Terms of use", "The ground rules for using Questify.") }}
+<div class="wrap narrow prose">
+  <div class="note"><p>This is a plain-language draft for the owner of Questify to review. It is not legal advice.</p></div>
+  <h2>The service</h2>
+  <p>Questify generates study questions, flashcards and lessons from material you provide. It is free and offered as it is, without a promise that it will always be available or that any set will be generated.</p>
+  <h2>Your account</h2>
+  <p>Give accurate details, keep your password to yourself and tell us if you think someone else is using your account.</p>
+  <h2>Your material</h2>
+  <p>Upload only what you have the right to use. Do not upload confidential information, personal data about others or anything unlawful. Material is processed by Google's Gemini free tier as described in the <a href="{{ url_for('privacy') }}">privacy notice</a>.</p>
+  <h2>Generated content</h2>
+  <p>Output is produced by a language model and may be wrong, incomplete or similar to what others receive. Check it before you rely on it. It is not professional, medical, legal or financial advice.</p>
+  <h2>Academic integrity</h2>
+  <p>Follow your institution's rules on AI tools. Do not use Questify to cheat in an assessment.</p>
+  <h2>Fair use of the service</h2>
+  <p>Do not try to get around usage limits, access other people's sets, disrupt the site or use automated tools to make requests in bulk. We may suspend accounts that do.</p>
+  <h2>Changes</h2>
+  <p>The service and these terms may change. Continued use means you accept the current version.</p>
+  <h2>Contact</h2>
+  <p><a href="{{ url_for('contact') }}">Send a message</a> or email <a href="mailto:questify@gmail.com">questify@gmail.com</a>.</p>
+</div>
+{% endblock %}

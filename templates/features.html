@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, closing with context %}
+{% block title %}Features | Questify{% endblock %}
+{% block content %}
+{{ page_head("Features", "Everything Questify does today, described as it works.") }}
+<div class="wrap doc">
+  <nav class="toc" aria-label="On this page">
+    <ol>
+      <li><a href="#sources">Sources</a></li><li><a href="#questions">Questions</a></li><li><a href="#flashcards">Flashcards</a></li>
+      <li><a href="#lessons">Lessons</a></li><li><a href="#library">Library</a></li><li><a href="#exports">Exports</a></li>
+      <li><a href="#access">Accessibility</a></li><li><a href="#missing">Not available</a></li>
+    </ol>
+  </nav>
+  <div>
+    <section id="sources" class="doc-section">
+      <h2>Sources</h2>
+      <p>Start from one file (PDF, .pptx, .docx, .txt or .md, up to {{ max_upload_mb }} MB) or pasted text of at least 300 characters.</p>
+      <ul class="ticks">
+        <li>PDFs up to 10 MB and 100 pages go to the model whole, including figures, tables and scanned pages.</li>
+        <li>Slides keep their tables and speaker notes.</li>
+        <li>Very long material is sampled from start to end, and the set tells you.</li>
+      </ul>
+    </section>
+    <section id="questions" class="doc-section">
+      <h2>Multiple-choice questions</h2>
+      <p>Choose 5, 10, 15 or 20 questions at master's or PhD level. Each has a stem, four options, the correct answer, an explanation, a reason for every option, a topic and a thinking level such as apply, analyse or evaluate.</p>
+      <ul class="ticks">
+        <li>Check answers one at a time and see the reasoning.</li>
+        <li>A running score and a question map.</li>
+        <li>Retry only the questions you missed, or start over.</li>
+      </ul>
+    </section>
+    <section id="flashcards" class="doc-section">
+      <h2>Flashcards</h2>
+      <p>Choose 10, 20 or 30 cards. Cards ask you to explain, compare or apply, and many carry a hint.</p>
+      <ul class="ticks">
+        <li>Flip with <kbd>Space</kbd>, move with the arrow keys, mark with <kbd>K</kbd> or <kbd>L</kbd>.</li>
+        <li>Shuffle, or study only what you do not know yet.</li>
+        <li>Marks are stored in your browser, so they do not follow you to another device.</li>
+      </ul>
+    </section>
+    <section id="lessons" class="doc-section">
+      <h2>Lessons</h2>
+      <p>From any set with flashcards, one button writes a lesson: an overview, sections with key points, and self-check questions with hidden answers. A lesson is created once and saved with the set.</p>
+    </section>
+    <section id="library" class="doc-section">
+      <h2>Library and account</h2>
+      <p>Every set you make is listed in your library with its level, date and contents. Open, export or delete it from there. Your sets are visible only to your account.</p>
+    </section>
+    <section id="exports" class="doc-section">
+      <h2>Exports</h2>
+      <dl class="rows">
+        <div><dt>Moodle GIFT</dt><dd>For importing into a Moodle question bank.</dd></div>
+        <div><dt>Cards CSV</dt><dd>For importing into Anki or Quizlet.</dd></div>
+        <div><dt>Quiz CSV</dt><dd>For spreadsheets and your own editing.</dd></div>
+      </dl>
+    </section>
+    <section id="access" class="doc-section">
+      <h2>Built to be usable</h2>
+      <p>Pages work on a phone, controls can be reached by keyboard with a visible focus outline, and motion is reduced when your system asks for it. If something gets in your way, <a href="{{ url_for('contact') }}">tell us</a>.</p>
+    </section>
+    <section id="missing" class="doc-section">
+      <h2>What Questify does not do</h2>
+      <p>So that you can decide whether it fits: there is no mobile app or browser extension, no import from web links or video, no audio summaries, no tutor chat, no live classroom game, no editing inside the site and no automated password reset.</p>
+    </section>
+  </div>
+</div>
+{{ closing("Try it on one reading", "A single article is enough to see whether the questions are worth your time.") }}
+{% endblock %}

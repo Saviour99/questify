@@ -21,12 +21,39 @@
       <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
       <button type="button" class="btn btn-quiet menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Main">
+        {% set groups = [
+          ('Product', [('features', 'Features', 'Questions, flashcards, lessons, exports'), ('how_it_works', 'How it works', 'From source to study set'), ('upload', 'Make a study set', 'Upload a file or paste text')]),
+          ('Use cases', [('use_cases', 'All use cases', 'Where it helps in postgraduate study'), ('use_cases#exams', 'Comprehensive exams', 'Qualifying and final papers'), ('use_cases#reading', 'Reading and seminars', 'Papers, chapters, slides'), ('use_cases#teaching', 'Teaching', 'Draft questions for your class')]),
+          ('Resources', [('help_centre', 'Help centre', 'Guides and troubleshooting'), ('faq', 'FAQ', 'Short answers'), ('privacy', 'Privacy', 'What happens to your material')]),
+          ('About', [('about', 'About Questify', 'Why it exists'), ('creator', 'Creator', 'Who builds it'), ('contact', 'Contact', 'Send a message')])
+        ] %}
         <ul class="nav">
-          {% for endpoint, label in [('home', 'Home'), ('about', 'About'), ('creator', 'Creator'), ('contact', 'Contact')] %}
-          <li><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a></li>
+          {% for name, links in groups %}
+          {% set here = request.endpoint in links|map(attribute=0)|list %}
+          <li class="has-menu">
+            <button type="button" class="menu-top{% if here %} here{% endif %}" aria-expanded="false" aria-controls="menu-{{ loop.index }}">{{ name }}</button>
+            <ul class="submenu" id="menu-{{ loop.index }}">
+              {% for target, label, hint in links %}
+              {% set parts = target.split('#') %}
+              <li><a href="{{ url_for(parts[0]) }}{% if parts|length > 1 %}#{{ parts[1] }}{% endif %}"{% if request.endpoint == target %} aria-current="page"{% endif %}><strong>{{ label }}</strong><span>{{ hint }}</span></a></li>
+              {% endfor %}
+            </ul>
+          </li>
           {% endfor %}
-          <li><a class="nav-cta" href="{{ url_for('upload') }}"{% if request.endpoint == 'upload' %} aria-current="page"{% endif %}>Make a study set</a></li>
         </ul>
+        <div class="account">
+          {% if current_user.is_authenticated %}
+          <a class="account-link" href="{{ url_for('library') }}"{% if request.endpoint == 'library' %} aria-current="page"{% endif %}>My library</a>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="account-link">Log out</button>
+          </form>
+          <a class="btn btn-small" href="{{ url_for('upload') }}">New study set</a>
+          {% else %}
+          <a class="account-link" href="{{ url_for('login') }}"{% if request.endpoint == 'login' %} aria-current="page"{% endif %}>Log in</a>
+          <a class="btn btn-small" href="{{ url_for('signup') }}">Sign up free</a>
+          {% endif %}
+        </div>
       </nav>
     </div>
   </header>
@@ -36,13 +63,57 @@
   </main>
 
   <footer class="site-foot">
-    <div class="wrap">
-      <p>Questify turns course material into practice. Generated content can be wrong, so check it against your source.</p>
-      <ul>
-        <li><a href="mailto:questify@gmail.com">questify@gmail.com</a></li>
-        <li><a href="tel:+233245503920">+233 245503920</a></li>
-        <li><a href="{{ url_for('creator') }}">Built by Saviour Assandoh</a></li>
-      </ul>
+    <div class="wrap foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
+        <p>Postgraduate-level questions, flashcards and lessons, written from the material you choose.</p>
+        <p class="small">Generated content can be wrong. Check it against your source.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="{{ url_for('features') }}">Features</a></li>
+          <li><a href="{{ url_for('how_it_works') }}">How it works</a></li>
+          <li><a href="{{ url_for('use_cases') }}">Use cases</a></li>
+          <li><a href="{{ url_for('upload') }}">Make a study set</a></li>
+          <li><a href="{{ url_for('library') }}">My library</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Resources">
+        <h2>Resources</h2>
+        <ul>
+          <li><a href="{{ url_for('help_centre') }}">Help centre</a></li>
+          <li><a href="{{ url_for('faq') }}">FAQ</a></li>
+          <li><a href="{{ url_for('help_centre') }}#exports">Exporting to Moodle and Anki</a></li>
+          <li><a href="{{ url_for('help_centre') }}#troubleshooting">Troubleshooting</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Company">
+        <h2>Company</h2>
+        <ul>
+          <li><a href="{{ url_for('about') }}">About</a></li>
+          <li><a href="{{ url_for('creator') }}">Creator</a></li>
+          <li><a href="{{ url_for('contact') }}">Contact</a></li>
+          <li><a href="https://github.com/Saviour99/questify" rel="noopener">Source on GitHub</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Legal">
+        <h2>Legal</h2>
+        <ul>
+          <li><a href="{{ url_for('privacy') }}">Privacy</a></li>
+          <li><a href="{{ url_for('terms') }}">Terms of use</a></li>
+        </ul>
+        <h2>Contact</h2>
+        <ul>
+          <li><a href="mailto:questify@gmail.com">questify@gmail.com</a></li>
+          <li><a href="tel:+233245503920">+233 245503920</a></li>
+          <li><a href="https://wa.me/233245503920" rel="noopener">WhatsApp</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="wrap foot-base">
+      <p>&copy; Questify. Built by <a href="{{ url_for('creator') }}">Saviour Assandoh</a>.</p>
+      <p><a href="#content">Back to top</a></p>
     </div>
   </footer>
 </body>

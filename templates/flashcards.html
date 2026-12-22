@@ -49,7 +49,9 @@
     {% else %}
       <h2>Turn these cards into a lesson</h2>
       <p>A lesson connects the cards into an explanation, with key points and questions to check yourself.</p>
+      {% if current_user.is_authenticated %}
       <form method="post" action="{{ url_for('create_lesson', token=study_set.token) }}" data-generate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="busy" hidden data-busy>
           <div class="busy-bar" aria-hidden="true"></div>
           <p role="status"><strong>Writing your lesson.</strong> This usually takes a minute or two. Keep this page open.</p>
@@ -57,6 +59,9 @@
         </div>
         <button class="btn" type="submit" data-submit>Create lesson</button>
       </form>
+      {% else %}
+      <a class="btn" href="{{ url_for('login', next=url_for('flashcards', token=study_set.token)) }}">Log in to create the lesson</a>
+      {% endif %}
     {% endif %}
   </section>
   {% else %}

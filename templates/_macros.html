@@ -1,0 +1,80 @@
+{# Shared pieces. Import "with context" so url_for, csrf_token and current_user work. #}
+
+{% macro page_head(title, lede) %}
+<header class="page-head">
+  <div class="wrap">
+    <h1>{{ title }}</h1>
+    <p class="lede">{{ lede }}</p>
+  </div>
+</header>
+{% endmacro %}
+
+{% macro faq_list(items) %}
+<div class="faq">
+  {% for question, answer in items %}
+  <details><summary>{{ question }}</summary><p>{{ answer }}</p></details>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro closing(heading, text) %}
+<section class="wrap band">
+  <div class="closing">
+    <h2>{{ heading }}</h2>
+    <p>{{ text }}</p>
+    <div class="actions">
+      {% if current_user.is_authenticated %}
+      <a class="btn btn-big" href="{{ url_for('upload') }}">Make a study set</a>
+      {% else %}
+      <a class="btn btn-big" href="{{ url_for('signup') }}">Create a free account</a>
+      <a class="closing-link" href="{{ url_for('login') }}">Log in</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endmacro %}
+
+{% macro exports(token, has_quiz, has_cards) %}
+{% if has_quiz %}
+<a class="chip" href="{{ url_for('export', token=token, fmt='quiz-csv') }}">Quiz CSV</a>
+<a class="chip" href="{{ url_for('export', token=token, fmt='quiz-gift') }}">Moodle GIFT</a>
+{% endif %}
+{% if has_cards %}
+<a class="chip" href="{{ url_for('export', token=token, fmt='cards-csv') }}">Cards for Anki or Quizlet</a>
+{% endif %}
+{% endmacro %}
+
+{% macro delete_set(token) %}
+<details class="confirm">
+  <summary>Delete set</summary>
+  <form method="post" action="{{ url_for('delete_set', token=token) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="small">This removes the set, its quiz, cards and lesson. It cannot be undone.</p>
+    <button type="submit" class="btn btn-small btn-danger">Delete for good</button>
+  </form>
+</details>
+{% endmacro %}
+
+{% set faq_start = [
+  ("Do I need an account?", "Yes, to generate study sets and lessons, keep them in a library and export them. You can read every information page without one."),
+  ("What does it cost?", "Nothing. There is no paid plan. To protect the free AI quota, generation is limited to 5 requests in 10 minutes and 20 a day for each account and each network address, and Google's free quota can also run out."),
+  ("How long does a study set take?", "Usually two to three minutes. Keep the page open while it works.")
+] %}
+{% set faq_material = [
+  ("Which files can I upload?", "PDF, PowerPoint (.pptx), Word (.docx), plain text (.txt) and Markdown (.md), up to " ~ max_upload_mb ~ " MB. You can also paste text."),
+  ("Can it read scanned pages and figures?", "A PDF of up to 10 MB and 100 pages is sent to the model as it is, so figures, tables and scanned pages can be read. From larger PDFs only the extractable text is used."),
+  ("Is there a minimum or maximum length?", "Text needs at least 300 characters. Beyond about 200,000 characters, evenly spaced excerpts from across the whole document are used, and the set says so."),
+  ("Does it work in languages other than English?", "The model is asked to write in the language of your material. Quality can vary by language, so check it carefully.")
+] %}
+{% set faq_output = [
+  ("Can the questions or answers be wrong?", "Yes. A language model can misread a source or state something false with confidence. Each question comes with reasoning so that you can check it against your material."),
+  ("Why did I get fewer questions than I asked for?", "Each question is checked before you see it. Malformed or giveaway items are dropped, and the set tells you when the count fell short."),
+  ("How do Master's and PhD differ?", "Master's questions test using ideas on new cases. PhD questions turn on assumptions, boundary conditions, competing readings and weaknesses in research design."),
+  ("Can I edit a question?", "Not inside Questify yet. You can export the quiz as CSV or Moodle GIFT and edit it there.")
+] %}
+{% set faq_account = [
+  ("Who can see my study sets?", "Sets made while you are logged in are visible only to your account."),
+  ("Is my uploaded file kept?", "Questify does not save the file or pasted text. It saves the generated set, its title and the file name. The material is sent to Google's Gemini free tier, which may use it to improve Google's products."),
+  ("I forgot my password. What now?", "There is no automated reset yet, because Questify has no mail service for it. Write to us through the contact page."),
+  ("How do I delete my data?", "Delete any set from your library. To have your account removed, send a request through the contact page.")
+] %}

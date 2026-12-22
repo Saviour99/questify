@@ -4,17 +4,76 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  /* Mobile menu */
+  /* Navigation: dropdown groups and the mobile menu */
   const menuBtn = $(".menu-btn");
-  if (menuBtn) {
-    const nav = $("#site-nav");
-    const setOpen = (open) => {
-      nav.classList.toggle("open", open);
-      menuBtn.setAttribute("aria-expanded", String(open));
-    };
-    menuBtn.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && nav.classList.contains("open")) { setOpen(false); menuBtn.focus(); }
+  const groups = $$(".has-menu");
+  const setGroup = (group, open) => {
+    group.classList.toggle("open", open);
+    $(".menu-top", group).setAttribute("aria-expanded", String(open));
+  };
+  const closeGroups = (except) => groups.forEach((g) => { if (g !== except) setGroup(g, false); });
+  groups.forEach((group) => {
+    const top = $(".menu-top", group);
+    top.addEventListener("click", () => {
+      closeGroups(group);
+      setGroup(group, !group.classList.contains("open"));
+    });
+    group.addEventListener("focusout", (e) => {
+      if (e.relatedTarget && !group.contains(e.relatedTarget)) setGroup(group, false);
+    });
+    /* A link to an anchor on the same page does not reload, so close by hand. */
+    $$("a", group).forEach((a) => a.addEventListener("click", () => setGroup(group, false)));
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".has-menu")) closeGroups(); });
+  const nav = $("#site-nav");
+  const setOpen = (open) => {
+    nav.classList.toggle("open", open);
+    menuBtn.setAttribute("aria-expanded", String(open));
+  };
+  if (menuBtn) menuBtn.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const openGroup = groups.find((g) => g.classList.contains("open"));
+    if (openGroup) {
+      setGroup(openGroup, false);
+      $(".menu-top", openGroup).focus();
+    } else if (menuBtn && nav.classList.contains("open")) {
+      setOpen(false);
+      menuBtn.focus();
+    }
+  });
+
+  /* Show or hide a password */
+  $$("[data-reveal]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const field = $("input[name=password]", button.form);
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      button.setAttribute("aria-pressed", String(show));
+      button.textContent = show ? "Hide password" : "Show password";
+    });
+  });
+
+  /* Short forms: ignore a second submit */
+  $$("[data-once]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (form.dataset.sending) { e.preventDefault(); return; }
+      form.dataset.sending = "true";
+    });
+  });
+  window.addEventListener("pageshow", () => $$("[data-once]").forEach((f) => { delete f.dataset.sending; }));
+
+  /* Library title filter */
+  const finder = $("[data-filter-sets]");
+  if (finder) {
+    finder.addEventListener("input", () => {
+      const term = finder.value.trim().toLowerCase();
+      let shown = 0;
+      $$("[data-title]").forEach((item) => {
+        item.hidden = !item.dataset.title.includes(term);
+        if (!item.hidden) shown += 1;
+      });
+      $("[data-filter-empty]").hidden = shown > 0;
     });
   }
 

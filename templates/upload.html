@@ -8,7 +8,8 @@
 {% set nq = (f.get('num_questions') or 10)|string %}
 {% set nc = (f.get('num_cards') or 20)|string %}
 {% set level = f.get('difficulty') or 'masters' %}
-<div class="wrap narrow">
+<div class="wrap upload-layout">
+  <div>
   <h1>Make a study set</h1>
   <p class="lede">Add one source. Questions and flashcards are written from it.</p>
 
@@ -19,6 +20,7 @@
   </div>
 
   <form class="upload-form" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" data-upload data-max-mb="{{ max_upload_mb }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div>
       <div class="tabs js-only" role="tablist" aria-label="Source type">
         <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="true">Upload a file</button>
@@ -78,5 +80,20 @@
 
     <div class="actions"><button class="btn btn-big" type="submit" data-submit>Generate study set</button></div>
   </form>
+  </div>
+  <aside class="tips">
+    <h2>For sharper questions</h2>
+    <ul class="ticks">
+      <li>One chapter or article works better than a whole course.</li>
+      <li>Choose material with arguments and mechanisms, not only lists of terms.</li>
+      <li>Keep scanned PDFs under 10 MB and 100 pages.</li>
+    </ul>
+    <h2>Limits</h2>
+    <ul class="ticks">
+      <li>One file up to {{ max_upload_mb }} MB, or at least 300 characters of text.</li>
+      <li>5 requests in 10 minutes and 20 a day.</li>
+    </ul>
+    <p><a href="{{ url_for('help_centre') }}">Help centre</a></p>
+  </aside>
 </div>
 {% endblock %}

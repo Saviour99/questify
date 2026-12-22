@@ -1,19 +1,62 @@
 {% extends "base.html" %}
+{% from "_macros.html" import page_head, closing with context %}
 {% block title %}About Questify{% endblock %}
 {% block content %}
-<div class="wrap narrow">
-  <h1>About Questify</h1>
-  <p class="lede">A study tool that turns the material you were given into the practice you were not.</p>
-  <div class="prose">
+{{ page_head("About Questify", "A study tool that turns the material you were given into the practice you were not.") }}
+<div class="wrap">
+  <section class="split">
     <h2>Why it exists</h2>
-    <p>Saviour Assandoh started Questify as a final-year student at the School of Business, Kwame Nkrumah University of Science and Technology (KNUST). Past exam questions were hard to come by, and lecture material alone made it difficult to tell how well a topic was understood.</p>
-    <p>Questify began as a portfolio project concluding his Foundations Year at Holberton School. It now aims at postgraduate study: master's and PhD students who need to be pushed past recall.</p>
-    <h2>What it does</h2>
-    <p>You upload a file or paste text. Questify sends it to Google's Gemini models, which write multiple-choice questions, flashcards and, on request, a lesson built from those flashcards.</p>
-    <h2>What to keep in mind</h2>
-    <p>A language model can misread a source or state something false with confidence. Treat each explanation as a claim to check, especially before an exam, a viva or a citation.</p>
-    <p>The free tier of Gemini uses submitted content to improve Google's products. Do not upload unpublished research, patient or participant data, or anything else confidential.</p>
-  </div>
-  <p class="actions"><a class="btn" href="{{ url_for('upload') }}">Make a study set</a></p>
+    <div class="prose">
+      <p>Saviour Assandoh started Questify as a student at the School of Business, Kwame Nkrumah University of Science and Technology (KNUST). In his third and final year, access to past exam questions was limited. Lecturers' materials were what he had, and it was difficult to tell from them alone how well he understood a topic.</p>
+      <p>He built a web application so that other students could generate multiple-choice questions from their own material and practise on them.</p>
+    </div>
+  </section>
+
+  <section class="split band">
+    <h2>How it has changed</h2>
+    <ol class="timeline">
+      <li><h3>A portfolio project</h3><p>Questify concluded Saviour's Foundations Year at Holberton School. The first version made simple questions by processing sentences from an uploaded file.</p></li>
+      <li><h3>A rebuild for postgraduate study</h3><p>Questions are now written by Google's Gemini models at master's or PhD level, with reasons for every option.</p></li>
+      <li><h3>Beyond questions</h3><p>Flashcards, lessons, accounts with a personal library, and exports to the tools students already use.</p></li>
+    </ol>
+  </section>
 </div>
+
+<section class="stripe">
+  <div class="wrap">
+    <h2>What we hold to</h2>
+    <div class="columns">
+      <article><h3>Reasons over answer keys</h3><p>Knowing that B is right teaches little. Knowing why C tempted you teaches more.</p></article>
+      <article><h3>Say what is uncertain</h3><p>A model can be wrong. The site says so where you read its output.</p></article>
+      <article><h3>No invented proof</h3><p>No testimonials, ratings or user numbers we cannot stand behind.</p></article>
+      <article><h3>Fail plainly</h3><p>If good questions cannot be made, you get a clear message and not filler.</p></article>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="split band">
+    <h2>Who it is for</h2>
+    <div class="prose">
+      <p>Master's and doctoral students preparing for exams, seminars and vivas, and people who teach them. Undergraduates are welcome, though the questions are written to be demanding.</p>
+      <p><a href="{{ url_for('use_cases') }}">See the use cases</a></p>
+    </div>
+  </section>
+
+  <section class="split band">
+    <h2>What to keep in mind</h2>
+    <div class="prose">
+      <p>A language model can misread a source or state something false with confidence. Treat each explanation as a claim to check, especially before an exam, a viva or a citation.</p>
+      <p>The free tier of Gemini uses submitted content to improve Google's products. Do not upload unpublished research, patient or participant data, or anything else confidential.</p>
+    </div>
+  </section>
+
+  <section class="split band">
+    <h2>Open source</h2>
+    <div class="prose">
+      <p>The code is public under the MIT licence. You can read how questions are prompted and checked, or report a problem, on <a href="https://github.com/Saviour99/questify" rel="noopener">GitHub</a>.</p>
+    </div>
+  </section>
+</div>
+{{ closing("Practise on what you are reading now", "Free to use, with an account.") }}
 {% endblock %}

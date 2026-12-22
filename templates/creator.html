@@ -3,15 +3,52 @@
 {% block content %}
 <div class="wrap profile">
   <figure>
-    <img src="{{ url_for('static', filename='images/admin1.png') }}" alt="Saviour Assandoh" width="432" height="577">
-    <figcaption><strong>Saviour Assandoh</strong><br><span class="soft">Full Stack Developer</span></figcaption>
+    <img src="{{ url_for('static', filename='images/saviour.jpg') }}" alt="Portrait of Saviour Assandoh" width="800" height="1000">
+    <figcaption><strong>Saviour Assandoh</strong><br><span class="soft">Full Stack Developer, creator of Questify</span></figcaption>
   </figure>
   <div class="prose">
     <h1>The person behind Questify</h1>
-    <p>I'm Saviour Assandoh, a graduate of Kwame Nkrumah University of Science and Technology with a deep passion for web development. I build user-centred web applications, and Questify, which generates questions and answers for study, is one of my key portfolio pieces. It draws on Python, Flask, SQLAlchemy, HTML, CSS and JavaScript.</p>
-    <p>I have also built the "Who Wants to Be Rich" quiz app and an Expense Tracker that helps people manage their finances, and I take on website work for clients. I work comfortably with jQuery, the C programming language, the command line and shell scripting.</p>
-    <p>I sharpened these skills through the ALX programme, and I'm eager to bring them to new projects.</p>
-    <p class="actions"><a class="btn" href="{{ url_for('contact') }}">Get in touch</a><a href="https://www.linkedin.com/in/saviour-assandoh/" rel="noopener">LinkedIn profile</a></p>
+    <p>I'm Saviour Assandoh, a graduate of Kwame Nkrumah University of Science and Technology with a deep passion for web development. I build user-centred web applications, and Questify is one of my key portfolio pieces.</p>
+    <p>The idea came from my own studies at the School of Business, where past exam questions were hard to get and I had no good way to test whether I had understood a course.</p>
+    <p class="actions"><a class="btn" href="{{ url_for('contact') }}">Send a message</a><a class="btn btn-quiet" href="https://www.linkedin.com/in/saviour-assandoh/" rel="noopener">LinkedIn</a><a class="btn btn-quiet" href="https://github.com/Saviour99" rel="noopener">GitHub</a></p>
   </div>
+</div>
+
+<div class="wrap">
+  <section class="split band">
+    <h2>Education and training</h2>
+    <dl class="rows">
+      <div><dt>KNUST</dt><dd>School of Business, Kwame Nkrumah University of Science and Technology.</dd></div>
+      <div><dt>ALX</dt><dd>A rigorous programme that strengthened my problem solving for the tech industry.</dd></div>
+      <div><dt>Holberton School</dt><dd>Questify was my portfolio project concluding the Foundations Year.</dd></div>
+    </dl>
+  </section>
+
+  <section class="split band">
+    <h2>Selected work</h2>
+    <dl class="rows">
+      <div><dt>Questify</dt><dd>Questions, flashcards and lessons generated from course material.</dd></div>
+      <div><dt>Who Wants to Be Rich</dt><dd>A quiz web app built to be engaging to play.</dd></div>
+      <div><dt>Expense Tracker</dt><dd>An app that helps people manage their finances.</dd></div>
+      <div><dt>Client websites</dt><dd>Customised web work, including a personal website for a client.</dd></div>
+    </dl>
+  </section>
+
+  <section class="split band">
+    <h2>Skills</h2>
+    <dl class="rows">
+      <div><dt>Back end</dt><dd>Python, Flask, SQLAlchemy</dd></div>
+      <div><dt>Front end</dt><dd>HTML, CSS, JavaScript, jQuery, Bootstrap</dd></div>
+      <div><dt>Foundations</dt><dd>The C programming language, the command line and shell scripting</dd></div>
+    </dl>
+  </section>
+
+  <section class="band">
+    <div class="closing">
+      <h2>Working on something?</h2>
+      <p>I'm eager to bring these skills to new projects. For collaboration or feedback on Questify, get in touch.</p>
+      <div class="actions"><a class="btn btn-big" href="{{ url_for('contact') }}">Contact me</a></div>
+    </div>
+  </section>
 </div>
 {% endblock %}
