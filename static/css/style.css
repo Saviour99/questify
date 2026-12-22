@@ -342,3 +342,31 @@ span {
 .mcqs_page .container .card-body .correct-answer {
     display: none;
 }
+/* Phones: keep the hero text and buttons on screen (the -70px offset is for wide screens only). */
+@media (max-width: 767.98px) {
+    #home {
+        background-position: 30% center;
+    }
+
+    #sect-body {
+        margin-top: 0;
+        margin-right: 0;
+        padding: 0 8px;
+    }
+
+    #sect-body h1 {
+        font-size: 2.1rem;
+        line-height: 1.2;
+    }
+
+    #sect-body p {
+        font-size: 16px;
+        margin-right: 0 !important;
+    }
+
+    #sect-body .btn {
+        display: block;
+        width: 100%;
+        margin: 0 0 12px 0 !important;
+    }
+}
