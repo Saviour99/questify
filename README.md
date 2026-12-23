@@ -79,6 +79,20 @@ After updating an existing hosted database, run `flask --app app db upgrade` aga
 
 The sign-up, log-in, contact and upload forms use [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) (free) once `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set. Create a widget for your domain and add `127.0.0.1` for local testing. Without the keys the check is off.
 
+## Admin dashboard
+
+At `/admin/`: totals and 14-day charts, users (search, suspend, temporary password, admin access, delete, CSV), study sets, contact messages, an activity log, and site controls (close sign-ups, pause generation, announcement). Admins do not see the content of study sets.
+
+Admin access is given only from the command line, to an account that already exists:
+
+```bash
+flask --app app db upgrade              # once, to add the admin tables
+flask --app app make-admin you@example.com
+flask --app app make-admin you@example.com --remove
+```
+
+The command acts on whichever database `DATABASE_URL` points to.
+
 ## Run with Docker
 
 ```bash

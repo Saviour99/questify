@@ -1,0 +1,17 @@
+{% extends "admin/_layout.html" %}
+{% import "admin/_parts.html" as ui %}
+{% block heading_plain %}Activity{% endblock %}
+{% block admin %}
+<h1>Admin activity</h1>
+<p class="soft">What has been done from this dashboard and the command line, newest first.</p>
+<div class="table-scroll">
+  <table class="compare">
+    <thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>On</th></tr></thead>
+    <tbody>
+      {% for a in page.items %}<tr><td>{{ ui.when(a.created_at) }}</td><td>{{ a.admin_email }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td></tr>
+      {% else %}<tr><td colspan="4">Nothing yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ ui.pager(page, 'admin.activity', {}) }}
+{% endblock %}

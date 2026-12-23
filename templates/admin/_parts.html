@@ -1,0 +1,13 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro when(moment) %}{% if moment %}<time datetime="{{ moment.isoformat() }}Z">{{ moment.strftime('%d %b %Y, %H:%M') }}</time>{% else %}Never{% endif %}{% endmacro %}
+
+{% macro pager(page, endpoint, args) %}
+{% if page.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page.has_prev %}<a class="btn btn-quiet btn-small" href="{{ url_for(endpoint, page=page.prev_num, **args) }}">Previous</a>{% endif %}
+  <span>Page {{ page.page }} of {{ page.pages }}</span>
+  {% if page.has_next %}<a class="btn btn-quiet btn-small" href="{{ url_for(endpoint, page=page.next_num, **args) }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

@@ -66,6 +66,17 @@
     $(".bot-wait", form).hidden = !pending;
     return pending;
   };
+  /* Turnstile is never narrower than 300px, so shrink it to the fields on small phones. */
+  const fitBotCheck = () => {
+    document.querySelectorAll(".cf-turnstile").forEach((widget) => {
+      const scale = Math.min(1, widget.parentElement.clientWidth / 300);
+      widget.style.width = scale < 1 ? "300px" : "";
+      widget.style.transform = scale < 1 ? `scale(${scale})` : "";
+      widget.style.transformOrigin = "top left";
+    });
+  };
+  fitBotCheck();
+  window.addEventListener("resize", fitBotCheck);
   /* A token works once, so a page restored with Back needs a fresh one. */
   window.addEventListener("pageshow", (e) => {
     if (e.persisted && window.turnstile && $(".cf-turnstile")) window.turnstile.reset();

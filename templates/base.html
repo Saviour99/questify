@@ -6,7 +6,9 @@
   <title>{% block title %}Questify{% endblock %}</title>
   <meta name="description" content="{% block description %}Turn your course material into questions, flashcards and lessons at easy, medium or hard level.{% endblock %}">
   {% block robots %}{% endblock %}
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23161b38'/%3E%3Crect x='6' y='19' width='20' height='6' fill='%23ffe566'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' text-anchor='middle' fill='%23fff'%3EQ%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='images/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=STIX+Two+Text:wght@400;500;600&display=swap" rel="stylesheet">
@@ -25,7 +27,7 @@
   {% endif %}
   <header class="site-head">
     <div class="wrap">
-      <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
+      <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="36" height="36"><span>Questify</span></a>
       <button type="button" class="btn btn-quiet menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Main">
         {% set groups = [
@@ -56,6 +58,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="account-link">Log out</button>
           </form>
+          {% if current_user.is_admin %}<a class="account-link" href="{{ url_for('admin.overview') }}"{% if request.blueprint == 'admin' %} aria-current="page"{% endif %}>Admin</a>{% endif %}
           <a class="btn btn-small" href="{{ url_for('upload') }}">New study set</a>
           {% else %}
           <a class="account-link" href="{{ url_for('login') }}"{% if request.endpoint == 'login' %} aria-current="page"{% endif %}>Log in</a>
@@ -66,6 +69,8 @@
     </div>
   </header>
 
+  {% if announcement %}<div class="announce" role="status"><p class="wrap">{{ announcement }}</p></div>{% endif %}
+
   <main id="content" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
@@ -73,7 +78,7 @@
   <footer class="site-foot">
     <div class="wrap foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
+        <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="36" height="36"><span>Questify</span></a>
         <p class="foot-line">Be examined on your own reading.</p>
         <p>Questions, flashcards and lessons, written from the material you choose.</p>
       </div>

@@ -29,7 +29,7 @@ os.environ["SECRET_KEY"] = "test-secret"
 # Empty rather than removed, so load_dotenv cannot fill them from a developer's .env.
 for _name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "CONTACT_TO",
               "RAILWAY_ENVIRONMENT", "RENDER", "VERCEL", "FLY_APP_NAME", "DYNO", "K_SERVICE",
-              "TRUSTED_PROXY_HOPS"):
+              "TRUSTED_PROXY_HOPS", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"):
     os.environ[_name] = ""
 
 import requests  # noqa: E402
@@ -216,9 +216,24 @@ def test_pages_and_redirects(client):
     for path in ("/", "/home/", "/about/", "/contact/", "/creator/", "/upload/"):
         assert client.get(path).status_code == 200, path
     assert b"upload 20" in client.get("/upload/").data
-    assert client.get("/admin/").headers["Location"] == "/creator/"
+    assert client.get("/admin/").status_code == 404  # not an admin
     assert client.get("/mcqs/").headers["Location"] == "/upload/"
     assert client.get("/healthz").data == b"ok"
+
+
+def test_turnstile_test_keys_are_refused_on_a_live_server(monkeypatch):
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", "1x00000000000000000000AA")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "1x0000000000000000000000000000000AA")
+    import turnstile
+    assert turnstile.site_key() == "1x00000000000000000000AA"
+    monkeypatch.setenv("VERCEL", "1")
+    assert turnstile.site_key() == ""
+
+
+def test_favicon_is_served_at_the_root(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.data[:4] == b"\x00\x00\x01\x00"
 
 
 def test_unknown_pages_use_error_template(client):
@@ -1090,3 +1105,93 @@ def test_bot_check_covers_login_contact_and_upload(anon, client, monkeypatch):
                "message": "A long enough message.", "cf-turnstile-response": "t"}
     assert anon.post("/contact/", data=message).status_code == 400
     assert post_text(client, **{"cf-turnstile-response": "t"}).status_code == 400
+
+
+# ------------------------------------------------------------------------------ admin
+
+ADMIN_PAGES = ("/admin/", "/admin/users/", "/admin/users.csv", "/admin/sets/",
+               "/admin/messages/", "/admin/messages.csv", "/admin/activity/", "/admin/system/")
+
+
+@pytest.fixture
+def real_templates(monkeypatch):
+    monkeypatch.setattr(app.jinja_env, "loader", app.create_global_jinja_loader())
+    app.jinja_env.cache.clear()
+    yield
+    app.jinja_env.cache.clear()
+
+
+def admin_client():
+    client = signed_in_client()
+    result = app.test_cli_runner().invoke(args=["make-admin", client.email])
+    assert result.exit_code == 0, result.output
+    return client
+
+
+def fetch(model, ident):
+    with app.app_context():
+        return db.session.get(model, ident)
+
+
+def test_admin_is_hidden_from_everyone_else(client, anon):
+    for path in ADMIN_PAGES:
+        assert client.get(path).status_code == 404
+        assert "/login/" in anon.get(path).headers["Location"]
+    other = signed_in_client()
+    assert client.post(f"/admin/users/{other.user_id}/", data={"action": "delete"}).status_code == 404
+    assert client.post("/admin/system/", data={}).status_code == 404
+
+
+def test_admin_pages_render(real_templates):
+    boss, person = admin_client(), signed_in_client()
+    with app.app_context():
+        db.session.add(StudySet(user_id=person.user_id, title="<b>Tariffs</b>", difficulty="hard"))
+        db.session.add(ContactMessage(name="Ann", email="ann@example.com", topic="bug", message="It broke badly."))
+        db.session.commit()
+    for path in (*ADMIN_PAGES, f"/admin/users/{person.user_id}/", "/admin/users/?q=%25&show=admins"):
+        response = boss.get(path)
+        assert response.status_code == 200, path
+        assert b"<b>Tariffs" not in response.data
+    assert b"It broke badly." in boss.get("/admin/messages/").data
+    assert boss.get("/admin/users/999999/").status_code == 404
+
+
+def test_suspending_ends_the_session_and_blocks_login(real_templates):
+    boss, person = admin_client(), signed_in_client()
+    url = f"/admin/users/{person.user_id}/"
+    assert boss.post(url, data={"action": "suspend"}).status_code == 303
+    assert "/login/" in person.get("/library/").headers["Location"]
+    login = {"email": person.email, "password": "correct horse"}
+    assert app.test_client().post("/login/", data=login).status_code == 403
+    boss.post(url, data={"action": "restore"})
+    assert app.test_client().post("/login/", data=login).status_code == 303
+
+
+def test_temporary_password_and_delete(real_templates):
+    boss, person = admin_client(), signed_in_client()
+    url = f"/admin/users/{person.user_id}/"
+    page = boss.post(url, data={"action": "password"}).get_data(as_text=True)
+    temporary = page.split('<code class="secret">')[1].split("<")[0]
+    assert app.test_client().post("/login/", data={"email": person.email, "password": temporary}).status_code == 303
+    assert boss.post(url, data={"action": "delete", "confirm_email": "no@example.com"}).status_code == 400
+    assert boss.post(url, data={"action": "delete", "confirm_email": person.email}).status_code == 303
+    assert fetch(User, person.user_id) is None
+
+
+def test_admins_cannot_lock_themselves_or_each_other_out(real_templates):
+    boss, other = admin_client(), admin_client()
+    for action in ("suspend", "demote", "delete"):
+        assert boss.post(f"/admin/users/{boss.user_id}/", data={"action": action}).status_code == 400
+    assert boss.post(f"/admin/users/{other.user_id}/", data={"action": "delete"}).status_code == 400
+
+
+def test_site_switches(real_templates):
+    boss = admin_client()
+    try:
+        assert boss.post("/admin/system/", data={"announcement": "Back <soon>"}).status_code == 303
+        assert b"Back &lt;soon&gt;" in app.test_client().get("/about/").data
+        assert app.test_client().get("/signup/").status_code == 403
+        assert post_text(boss).status_code == 503
+    finally:
+        boss.post("/admin/system/", data={"signups_open": "1", "generation_enabled": "1"})
+    assert app.test_client().get("/signup/").status_code == 200

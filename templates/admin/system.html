@@ -1,0 +1,25 @@
+{% extends "admin/_layout.html" %}
+{% import "admin/_parts.html" as ui with context %}
+{% block heading_plain %}System{% endblock %}
+{% block admin %}
+<h1>System</h1>
+{% if saved %}<div class="success" role="status"><p>Settings saved.</p></div>{% endif %}
+<div class="panels">
+  <form class="form sheet" method="post">
+    <h2>Site controls</h2>
+    {{ ui.csrf() }}
+    <label class="tick"><input type="checkbox" name="signups_open" value="1"{% if values.signups_open == '1' %} checked{% endif %}> Accept new accounts</label>
+    <label class="tick"><input type="checkbox" name="generation_enabled" value="1"{% if values.generation_enabled == '1' %} checked{% endif %}> Allow new study material to be made</label>
+    <label class="field">Announcement shown on every page (leave empty for none)<input type="text" name="announcement" maxlength="{{ announcement_max }}" value="{{ values.announcement }}"></label>
+    <p class="small soft">Changes can take up to half a minute to reach every page.</p>
+    <button class="btn" type="submit">Save settings</button>
+  </form>
+  <section class="sheet">
+    <h2>Services</h2>
+    <ul class="plain">
+      {% for name, state, ok in status %}<li><span>{{ name }}</span><span class="tag{% if not ok %} tag-off{% endif %}">{{ state }}</span></li>{% endfor %}
+    </ul>
+    <p class="small soft">Keys are set in the environment and are never shown here.</p>
+  </section>
+</div>
+{% endblock %}

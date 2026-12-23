@@ -114,6 +114,7 @@ html:not(.js) .site-nav, html:not(.js) .nav { flex-wrap: wrap; }
   html.has-cookie { scroll-padding-bottom: 8rem; }
   html.has-cookie body { padding-bottom: 7rem; background-color: var(--paper); }
 }
+.bot { min-width: 0; }
 .bot-wait { color: var(--bad); margin: 0.4rem 0 0; }
 .level-help { margin: 0.6rem 0 0; }
 
@@ -443,3 +444,57 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
 .field .password-box input { padding-right: 3rem; }
 .password-eye { position: absolute; top: 50%; right: 0.3rem; transform: translateY(-50%); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--ink-soft); cursor: pointer; }
 .password-eye:hover { color: var(--pen); background: var(--pen-wash); }
+
+/* Announcement and admin dashboard */
+.announce { background: var(--ink); color: #fff; padding-block: 0.6rem; }
+.announce p { margin: 0; }
+.tag { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--pen-wash); color: var(--pen-deep); font: 600 0.82rem/1.5 var(--sans); vertical-align: middle; }
+.tag-bad { background: var(--bad-wash); color: var(--bad); }
+.tag-off { background: var(--paper); color: var(--ink-soft); border: 1px solid var(--rule); }
+.admin { min-width: 0; }
+.admin-tabs { border-bottom: 1px solid var(--rule); margin-bottom: 2rem; }
+.admin h2 { font-size: 1.25rem; }
+.admin .actions form { margin: 0; }
+.admin .actions + .confirm { margin-top: 1rem; }
+.admin .actions ~ h2, .admin .confirm ~ h2 { margin-top: 2.5rem; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1.5rem; }
+.stats > div { background: var(--sheet); border: 1px solid var(--rule); border-top: 4px solid var(--ink); border-radius: 4px; padding: 0.9rem 1rem; }
+.stats dt { font-weight: 600; }
+.stats dd { margin: 0; }
+.stats strong { display: block; font: 600 2.2rem/1.2 var(--serif); }
+.stats span { font-size: 0.85rem; color: var(--ink-soft); }
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; margin-bottom: 1.25rem; }
+.panels-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panels .form { margin: 0; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 8rem; list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule-strong); }
+.bars li { flex: 1; display: flex; align-items: flex-end; height: 100%; }
+.bars i { display: block; width: 100%; background: var(--pen); border-radius: 3px 3px 0 0; }
+.bars li:hover i { background: var(--ink); }
+.bars-ends { display: flex; justify-content: space-between; margin: 0.35rem 0 0; }
+.share { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.75rem; margin-bottom: 0.75rem; }
+.share i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--pen); }
+.plain { list-style: none; margin: 0 0 0.75rem; padding: 0; }
+.plain li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding-block: 0.55rem; border-bottom: 1px solid var(--rule); }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-bottom: 1rem; }
+.filters .field:first-child { flex: 1 1 16rem; max-width: 26rem; }
+.chips { margin-bottom: 1.25rem; }
+.chip[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.message { margin-bottom: 1rem; }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pager { display: flex; gap: 1rem; align-items: center; margin-top: 1rem; }
+.secret { font-size: 1.15rem; background: var(--sheet); padding: 0.15rem 0.5rem; border-radius: 4px; user-select: all; }
+@media (max-width: 56rem) { .panels, .panels-3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 40rem) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The signed-in header has more items; keep each on one line. */
+.menu-top, .account-link, .site-head .btn-small { white-space: nowrap; }
+@media (min-width: 64.01rem) and (max-width: 76rem) {
+  .site-nav { gap: 0.5rem; margin-left: 0.5rem; }
+  .menu-top, .account-link { padding-inline: 0.4rem; font-size: 0.93rem; }
+  .nav, .account { gap: 0; }
+}
+
+/* Logo beside the name, in the header and footer */
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; }
+.brand img { width: 2.25rem; height: 2.25rem; flex: none; }
+.site-foot .brand img { width: 2.75rem; height: 2.75rem; border-radius: 9px; box-shadow: 0 0 0 1px #8b90ad; }

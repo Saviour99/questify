@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{% block heading_plain %}Admin{% endblock %} | Questify admin{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="wrap admin">
+  <nav class="set-tabs admin-tabs" aria-label="Admin">
+    {% for endpoint, label in [('admin.overview', 'Overview'), ('admin.users', 'Users'), ('admin.sets', 'Study sets'), ('admin.messages', 'Messages'), ('admin.activity', 'Activity'), ('admin.system', 'System')] %}
+    <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint or (endpoint == 'admin.users' and request.endpoint == 'admin.user') %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% block admin %}{% endblock %}
+</div>
+{% endblock %}

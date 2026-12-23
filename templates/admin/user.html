@@ -1,0 +1,65 @@
+{% extends "admin/_layout.html" %}
+{% import "admin/_parts.html" as ui with context %}
+{% block heading_plain %}{{ user.name }}{% endblock %}
+{% block admin %}
+<p><a href="{{ url_for('admin.users') }}">&larr; All users</a></p>
+<h1>{{ user.name }}
+  {% if user.is_suspended %}<span class="tag tag-bad">Suspended</span>{% endif %}
+  {% if user.is_admin %}<span class="tag">Admin</span>{% endif %}</h1>
+{% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+{% if temporary_password %}
+<div class="success" role="status">
+  <p><strong>Temporary password:</strong> <code class="secret">{{ temporary_password }}</code></p>
+  <p>It is shown only now. Give it to {{ user.email }} privately and ask them to change it on their Account page.</p>
+</div>
+{% endif %}
+<dl class="rows">
+  <div><dt>Email</dt><dd><a href="mailto:{{ user.email }}">{{ user.email }}</a></dd></div>
+  <div><dt>Signs in with</dt><dd>{% if user.oauth_provider %}{{ user.oauth_provider|title }}{% if has_password %} or password{% endif %}{% else %}Email and password{% endif %}</dd></div>
+  <div><dt>Level</dt><dd>{{ study_levels.get(user.study_level, 'Not given') }}</dd></div>
+  <div><dt>Institution</dt><dd>{{ user.institution or 'Not given' }}</dd></div>
+  <div><dt>Field</dt><dd>{{ user.field_of_study or 'Not given' }}</dd></div>
+  <div><dt>Country</dt><dd>{{ user.country or 'Not given' }}</dd></div>
+  <div><dt>Joined (UTC)</dt><dd>{{ ui.when(user.created_at) }}</dd></div>
+  <div><dt>Last sign-in</dt><dd>{{ ui.when(user.last_login_at) }}</dd></div>
+</dl>
+
+<h2>Actions</h2>
+{% if user.id == current_user.id %}
+<p class="soft">This is your own account. Another admin has to make changes to it here.</p>
+{% else %}
+<div class="actions">
+  {% if user.is_admin %}
+  <form method="post">{{ ui.csrf() }}<button class="btn btn-quiet" name="action" value="demote">Remove admin access</button></form>
+  {% else %}
+  <form method="post">{{ ui.csrf() }}<button class="btn btn-quiet" name="action" value="{{ 'restore' if user.is_suspended else 'suspend' }}">{{ 'Restore account' if user.is_suspended else 'Suspend account' }}</button></form>
+  {% if has_password %}
+  <form method="post">{{ ui.csrf() }}<button class="btn btn-quiet" name="action" value="password">Set a temporary password</button></form>
+  {% endif %}
+  <form method="post">{{ ui.csrf() }}<button class="btn btn-quiet" name="action" value="promote">Make admin</button></form>
+  {% endif %}
+</div>
+{% if not user.is_admin %}
+<details class="confirm">
+  <summary>Delete account</summary>
+  <form method="post">{{ ui.csrf() }}
+    <p class="small">This removes the account and all its study sets. It cannot be undone.</p>
+    <label class="field">Type {{ user.email }} to confirm<input type="email" name="confirm_email" required autocomplete="off"></label>
+    <button class="btn btn-small btn-danger" name="action" value="delete">Delete for good</button>
+  </form>
+</details>
+{% endif %}
+{% endif %}
+
+<h2>Study sets ({{ sets|length }})</h2>
+<div class="table-scroll">
+  <table class="compare">
+    <thead><tr><th>Title</th><th>Level</th><th>Questions</th><th>Cards</th><th>Made (UTC)</th></tr></thead>
+    <tbody>
+      {% for s in sets %}
+      <tr><td>{{ s.title }}</td><td>{{ s.difficulty|title }}</td><td>{{ question_counts.get(s.id, 0) }}</td><td>{{ card_counts.get(s.id, 0) }}</td><td>{{ ui.when(s.created_at) }}</td></tr>
+      {% else %}<tr><td colspan="5">No study sets.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
