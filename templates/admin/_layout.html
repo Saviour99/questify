@@ -1,13 +1,89 @@
-{% extends "base.html" %}
-{% block title %}{% block heading_plain %}Admin{% endblock %} | Questify admin{% endblock %}
-{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
-{% block content %}
-<div class="wrap admin">
-  <nav class="set-tabs admin-tabs" aria-label="Admin">
-    {% for endpoint, label in [('admin.overview', 'Overview'), ('admin.users', 'Users'), ('admin.sets', 'Study sets'), ('admin.messages', 'Messages'), ('admin.activity', 'Activity'), ('admin.system', 'System')] %}
-    <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint or (endpoint == 'admin.users' and request.endpoint == 'admin.user') %} aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  {% block admin %}{% endblock %}
-</div>
-{% endblock %}
+{% from "admin/_icons.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block heading_plain %}Admin{% endblock %} | Questify admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}" sizes="48x48">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=STIX+Two+Text:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="{{ url_for('static', filename='scripts/index.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='scripts/admin.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="adm">
+  <a class="skip" href="#content">Skip to content</a>
+
+  <aside class="adm-side" id="adm-side">
+    <a class="adm-brand" href="{{ url_for('admin.overview') }}">
+      <img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="36" height="36">
+      <span class="adm-label"><strong>Questify</strong><small>Admin</small></span>
+    </a>
+    <nav aria-label="Admin">
+      {% for group, links in [
+        ('Dashboard', [('admin.overview', 'Overview', 'home')]),
+        ('People', [('admin.users', 'Users', 'users'), ('admin.messages', 'Messages', 'mail')]),
+        ('Content', [('admin.sets', 'Study sets', 'sets')]),
+        ('System', [('admin.activity', 'Activity log', 'history'), ('admin.system', 'Settings', 'settings')])
+      ] %}
+      <p class="adm-group adm-label">{{ group }}</p>
+      <ul>
+        {% for endpoint, label, glyph in links %}
+        <li><a href="{{ url_for(endpoint) }}" title="{{ label }}"{% if request.endpoint == endpoint or (endpoint == 'admin.users' and request.endpoint == 'admin.user') %} aria-current="page"{% endif %}>
+          {{ icon(glyph) }}<span class="adm-label">{{ label }}</span>
+          {% if endpoint == 'admin.messages' and unread_messages %}<span class="adm-count adm-label">{{ unread_messages }}</span>{% endif %}
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div class="adm-shade" data-close-side hidden></div>
+
+  <div class="adm-body">
+    <header class="adm-top">
+      <button type="button" class="adm-icon-btn adm-burger" aria-controls="adm-side" aria-expanded="false" aria-label="Open menu">{{ icon('menu') }}</button>
+      <form class="adm-search" method="get" action="{{ url_for('admin.users') }}" role="search">
+        {{ icon('search') }}
+        <label class="sr-only" for="adm-q">Search users</label>
+        <input id="adm-q" type="search" name="q" maxlength="100" placeholder="Search users by name or email">
+      </form>
+      <a class="adm-icon-btn adm-bell" href="{{ url_for('admin.messages') }}" aria-label="{{ unread_messages }} new messages">
+        {{ icon('bell') }}{% if unread_messages %}<span>{{ '99+' if unread_messages > 99 else unread_messages }}</span>{% endif %}
+      </a>
+      <details class="adm-user">
+        <summary><span class="adm-avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span><span class="adm-who"><strong>{{ current_user.name }}</strong><small>Admin</small></span></summary>
+        <div class="adm-menu">
+          <p><strong>{{ current_user.name }}</strong><br><span class="small soft">{{ current_user.email }}</span></p>
+          <a href="{{ url_for('account') }}">Account and password</a>
+          <a href="{{ url_for('library') }}">My library</a>
+          <a href="{{ url_for('home') }}">Back to the site</a>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="adm-logout">Log out</button>
+          </form>
+        </div>
+      </details>
+    </header>
+    <main id="content" tabindex="-1">
+      <div class="adm-content">{% block admin %}{% endblock %}</div>
+    </main>
+  </div>
+
+  <dialog class="adm-dialog" aria-labelledby="adm-dialog-title">
+    <h2 id="adm-dialog-title">Are you sure?</h2>
+    <p data-dialog-text></p>
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" data-dialog-cancel>Cancel</button>
+      <button type="button" class="btn btn-danger" data-dialog-ok>Confirm</button>
+    </div>
+  </dialog>
+  {% block data %}{% endblock %}
+</body>
+</html>

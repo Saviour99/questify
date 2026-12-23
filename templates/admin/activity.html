@@ -2,8 +2,8 @@
 {% import "admin/_parts.html" as ui %}
 {% block heading_plain %}Activity{% endblock %}
 {% block admin %}
-<h1>Admin activity</h1>
-<p class="soft">What has been done from this dashboard and the command line, newest first.</p>
+{% call ui.header('Activity log', 'What has been done from this dashboard and the command line, newest first.') %}{% endcall %}
+<div class="card-panel">
 <div class="table-scroll">
   <table class="compare">
     <thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>On</th></tr></thead>
@@ -14,4 +14,5 @@
   </table>
 </div>
 {{ ui.pager(page, 'admin.activity', {}) }}
+</div>
 {% endblock %}

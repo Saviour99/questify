@@ -2,27 +2,22 @@
 {% import "admin/_parts.html" as ui with context %}
 {% block heading_plain %}Messages{% endblock %}
 {% block admin %}
-<div class="lib-head"><h1>Messages</h1><a class="btn btn-quiet btn-small" href="{{ url_for('admin.messages_csv') }}">Download CSV</a></div>
+{% call ui.header('Messages', 'What people sent through the contact form.') %}<a class="btn btn-quiet btn-small" href="{{ url_for('admin.messages_csv') }}">Download CSV</a>{% endcall %}
 <nav class="actions chips" aria-label="Filter messages">
   {% for f in filters %}<a class="chip" href="{{ url_for('admin.messages', show=f) }}"{% if f == show %} aria-current="page"{% endif %}>{{ f|title }}</a>{% endfor %}
 </nav>
 {% for m in page.items %}
-<article class="sheet message">
-  <p class="q-meta"><span><strong>{{ m.name }}</strong> &middot; <a href="mailto:{{ m.email }}">{{ m.email }}</a></span><span>{{ m.topic|title }} &middot; {{ ui.when(m.created_at) }}</span></p>
+<article class="card-panel message">
+  <p class="q-meta"><span><strong>{{ m.name }}</strong> &middot; <a href="mailto:{{ m.email }}">{{ m.email }}</a></span><span>{{ ui.badge('Handled', '') if m.handled_at else ui.badge('New', 'info') }} {{ m.topic|title }} &middot; {{ ui.when(m.created_at) }}</span></p>
   <p class="message-body">{{ m.message }}</p>
   <div class="actions">
     <a class="btn btn-small" href="mailto:{{ m.email }}?subject={{ ('Re: your ' ~ m.topic ~ ' message to Questify')|urlencode }}">Reply by email</a>
     <form method="post" action="{{ url_for('admin.message', message_id=m.id) }}">{{ ui.csrf() }}<input type="hidden" name="show" value="{{ show }}">
       <button class="btn btn-quiet btn-small" name="action" value="{{ 'reopen' if m.handled_at else 'handle' }}">{{ 'Mark as new' if m.handled_at else 'Mark as handled' }}</button>
     </form>
-    <details class="confirm"><summary>Delete</summary>
-      <form method="post" action="{{ url_for('admin.message', message_id=m.id) }}">{{ ui.csrf() }}<input type="hidden" name="show" value="{{ show }}">
-        <p class="small">This cannot be undone.</p>
-        <button class="btn btn-small btn-danger" name="action" value="delete">Delete for good</button>
-      </form>
-    </details>
+    <form class="js-only" method="post" action="{{ url_for('admin.message', message_id=m.id) }}" data-confirm="Delete this message from {{ m.name }}? This cannot be undone.">{{ ui.csrf() }}<input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="action" value="delete"><button class="btn btn-quiet btn-small">Delete</button></form>
   </div>
 </article>
-{% else %}<p class="empty soft">No messages here.</p>{% endfor %}
+{% else %}{{ ui.empty('No messages here') }}{% endfor %}
 {{ ui.pager(page, 'admin.messages', {'show': show}) }}
 {% endblock %}

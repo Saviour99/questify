@@ -1,56 +1,81 @@
 {% extends "admin/_layout.html" %}
 {% import "admin/_parts.html" as ui %}
+{% from "admin/_icons.html" import icon %}
 {% block heading_plain %}Overview{% endblock %}
 {% block admin %}
-<h1>Overview</h1>
-{% if new_messages %}<div class="note"><p><a href="{{ url_for('admin.messages') }}">{{ new_messages }} contact message{{ '' if new_messages == 1 else 's' }} waiting</a></p></div>{% endif %}
-<dl class="stats">
-  {% for label, value, hint in totals %}
-  <div><dt>{{ label }}</dt><dd><strong>{{ value }}</strong><span>{{ hint }}</span></dd></div>
-  {% endfor %}
-</dl>
+{% call ui.header('Overview', 'Welcome back, ' ~ current_user.name ~ '.') %}
+<a class="btn btn-quiet btn-small" href="{{ url_for('admin.system') }}">Settings</a>
+{% endcall %}
 
-<div class="panels">
-  {% for title, days in charts %}
-  {% set peak = [days|map(attribute=1)|max, 1]|max %}
-  <section class="sheet">
-    <h2>{{ title }}</h2>
-    <p class="small soft">Last {{ days|length }} days (UTC). {{ days|sum(attribute=1) }} in total, busiest day {{ days|map(attribute=1)|max }}.</p>
-    <ol class="bars">
-      {% for day, count in days %}
-      <li title="{{ day.strftime('%d %b') }}: {{ count }}"><i style="height: {{ (count / peak * 100)|round(1) }}%"></i><span class="sr-only">{{ day.strftime('%d %b') }}: {{ count }}</span></li>
+<div class="kpis">
+  {% for k in kpis %}
+  <div class="kpi">
+    <p class="kpi-label"><span class="kpi-icon">{{ icon(k.icon) }}</span>{{ k.label }}</p>
+    <p class="kpi-value">{{ '{:,}'.format(k.value) }}</p>
+    <p class="kpi-foot">
+      {% if k.delta %}<span class="delta delta-{{ k.delta.tone }}">{{ icon('down' if k.delta.tone == 'bad' else 'up') }}{{ k.delta.text }}</span> vs previous 30 days
+      {% elif k.link %}<a href="{{ url_for(k.link) }}">View inbox &rarr;</a>
+      {% else %}{{ k.hint }}{% endif %}
+    </p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="adm-grid">
+  <div class="adm-main">
+    {% for key, title, days in timelines %}
+    <section class="card-panel">
+      <header><h2>{{ title }}</h2><p>Last {{ days|length }} days (UTC). {{ days|sum(attribute=1) }} in total.</p></header>
+      <div class="chart"><canvas data-chart="{{ key }}" data-kind="columns" role="img" aria-label="{{ title }} per day. The figures are in the table below."></canvas></div>
+      {% set rows = [] %}{% for day, n in days %}{% set _ = rows.append((day.strftime('%d %b'), n)) %}{% endfor %}
+      {{ ui.table(title, ['Day', 'Count'], rows) }}
+    </section>
+    {% endfor %}
+  </div>
+
+  <section class="card-panel">
+    <header class="card-head"><h2>Recent activity</h2><a href="{{ url_for('admin.activity') }}">Admin log</a></header>
+    {% if activity %}
+    <ol class="feed">
+      {% for item in activity %}
+      <li><span class="feed-dot feed-{{ item.tone }}">{{ icon(item.icon) }}</span>
+        <span><a href="{{ item.url }}">{{ item.text }}</a><small>{{ ui.when(item.when) }}</small></span></li>
       {% endfor %}
     </ol>
-    <p class="bars-ends small soft"><span>{{ days[0][0].strftime('%d %b') }}</span><span>{{ days[-1][0].strftime('%d %b') }}</span></p>
+    {% else %}{{ ui.empty('Nothing yet', 'Sign-ups, new sets and messages appear here.') }}{% endif %}
   </section>
-  {% endfor %}
 </div>
 
-<div class="panels panels-3">
-  {% for title, rows in breakdowns %}
-  <section class="sheet">
-    <h2>{{ title }}</h2>
-    {% set total = rows|sum(attribute=1) %}
-    {% for label, count in rows %}
-    <div class="share"><span>{{ label }}</span><strong>{{ count }}</strong><i style="width: {{ (count / total * 100)|round(1) }}%"></i></div>
-    {% else %}<p class="soft">Nothing yet.</p>{% endfor %}
+<div class="adm-thirds">
+  <section class="card-panel">
+    <header><h2>Set difficulty</h2></header>
+    {% if set_total %}
+    <div class="donut-wrap">
+      <div class="donut"><canvas data-chart="difficulty" data-kind="doughnut" role="img" aria-label="Study sets by difficulty"></canvas><span>{{ set_total }}<small>sets</small></span></div>
+      <ul class="legend">{% for label, count, colour in difficulty %}<li><i style="background: {{ colour }}"></i><span>{{ label }}</span><strong>{{ count }}</strong></li>{% endfor %}</ul>
+    </div>
+    {% else %}{{ ui.empty('No sets yet') }}{% endif %}
+  </section>
+  {% for key, title, rows in breakdowns %}
+  <section class="card-panel">
+    <header><h2>{{ title }}</h2></header>
+    {% if rows %}
+    <div class="chart" style="height: {{ 2.25 * rows|length + 2 }}rem"><canvas data-chart="{{ key }}" data-kind="bars" role="img" aria-label="{{ title }}. The figures are in the table below."></canvas></div>
+    {{ ui.table(title, [title, 'Users'], rows) }}
+    {% else %}{{ ui.empty('Nothing yet') }}{% endif %}
   </section>
   {% endfor %}
-</div>
-
-<div class="panels">
-  <section class="sheet">
-    <h2>Newest users</h2>
+  <section class="card-panel">
+    <header><h2>Most study sets</h2></header>
     <ul class="plain">
-      {% for u in recent %}<li><a href="{{ url_for('admin.user', user_id=u.id) }}">{{ u.name }}</a><span class="small soft">{{ ui.when(u.created_at) }}</span></li>{% endfor %}
-    </ul>
-  </section>
-  <section class="sheet">
-    <h2>Most study sets</h2>
-    <ul class="plain">
-      {% for id, name, count in top %}<li><a href="{{ url_for('admin.user', user_id=id) }}">{{ name }}</a><span class="small soft">{{ count }} set{{ '' if count == 1 else 's' }}</span></li>
+      {% for id, name, count in top %}<li><a href="{{ url_for('admin.user', user_id=id) }}">{{ name }}</a><strong>{{ count }}</strong></li>
       {% else %}<li class="soft">No sets yet.</li>{% endfor %}
     </ul>
   </section>
 </div>
 {% endblock %}
+{% block head %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}" defer></script>
+<script src="{{ url_for('static', filename='scripts/admin-charts.js') }}" defer></script>
+{% endblock %}
+{% block data %}<script type="application/json" id="chart-data">{{ chart_data|tojson }}</script>{% endblock %}

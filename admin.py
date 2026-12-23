@@ -138,21 +138,63 @@ def _csv_download(name, rows):
 # ---------------------------------------------------------------------- overview
 
 
+def _delta(current, previous):
+    """Change on the period before, as the chip shows it."""
+    if previous == 0:
+        return {"text": "+100%", "tone": "good"} if current else {"text": "0%", "tone": "flat"}
+    change = round((current - previous) / previous * 100)
+    return {"text": f"{change:+d}%", "tone": "good" if change >= 0 else "bad"}
+
+
+def _recent_activity(limit=8):
+    """Sign-ups, new sets, messages and admin actions, newest first."""
+    def newest(model):
+        return db.session.execute(db.select(model).order_by(model.id.desc()).limit(limit)).scalars()
+
+    items = [{"when": u.created_at, "text": f"{u.name} signed up", "icon": "users", "tone": "good",
+              "url": url_for("admin.user", user_id=u.id)} for u in newest(User)]
+    items += [{"when": s.created_at, "text": f"New study set: {s.title}", "icon": "sets", "tone": "info",
+               "url": url_for("admin.sets", q=s.title)} for s in newest(StudySet)]
+    items += [{"when": m.created_at, "text": f"Message from {m.name}", "icon": "mail", "tone": "warn",
+               "url": url_for("admin.messages", show="all")} for m in newest(ContactMessage)]
+    items += [{"when": a.created_at, "text": f"{a.action.capitalize()} {a.target}".strip(), "icon": "shield",
+               "tone": "flat", "url": url_for("admin.activity")} for a in newest(AdminAction)]
+    return sorted(items, key=lambda item: item["when"], reverse=True)[:limit]
+
+
+# One hue, light to dark: difficulty is an order, not three unrelated things.
+DIFFICULTY_COLOURS = (("easy", "Easy", "#8f96ea"), ("medium", "Medium", "#4a52d0"), ("hard", "Hard", "#20278f"))
+
+
+@bp.context_processor
+def shell():
+    return {"unread_messages": _count(ContactMessage, ContactMessage.handled_at.is_(None))}
+
+
 @bp.route("/")
 def overview():
-    week, month = now() - timedelta(days=7), now() - timedelta(days=30)
-    totals = [
-        ("Users", _count(User), f"{_count(User, User.created_at >= week)} new in 7 days"),
-        ("Study sets", _count(StudySet), f"{_count(StudySet, StudySet.created_at >= week)} new in 7 days"),
-        ("Questions", _count(Question), "across all sets"),
-        ("Flashcards", _count(Flashcard), "across all sets"),
-        ("Lessons", _count(Lesson), "written from cards"),
-        ("Active users", _count(User, User.last_login_at >= month), "signed in within 30 days"),
+    month, before = now() - timedelta(days=30), now() - timedelta(days=60)
+
+    def kpi(label, icon, model):
+        current = _count(model, model.created_at >= month)
+        previous = _count(model, model.created_at >= before, model.created_at < month)
+        return {"label": label, "icon": icon, "value": _count(model), "delta": _delta(current, previous)}
+
+    kpis = [
+        kpi("Users", "users", User),
+        kpi("Study sets", "sets", StudySet),
+        {"label": "New messages", "icon": "mail", "link": "admin.messages",
+         "value": _count(ContactMessage, ContactMessage.handled_at.is_(None))},
+        {"label": "Questions", "icon": "question", "value": _count(Question), "hint": "across all sets"},
+        {"label": "Flashcards", "icon": "cards", "value": _count(Flashcard),
+         "hint": f"{_count(Lesson)} lessons written from them"},
+        {"label": "Active users", "icon": "pulse", "value": _count(User, User.last_login_at >= month),
+         "hint": "signed in within 30 days"},
     ]
     providers = [(oauth.PROVIDERS.get(key, {}).get("label", "Email and password"), n)
                  for key, n in _grouped(User.oauth_provider)]
     levels = [(accounts.STUDY_LEVELS.get(key, "Not given"), n) for key, n in _grouped(User.study_level)]
-    difficulties = [(key.title(), n) for key, n in _grouped(StudySet.difficulty)]
+    countries = [(name or "Not given", n) for name, n in _grouped(User.country)][:5]
     top = db.session.execute(
         db.select(User.id, User.name, db.func.count(StudySet.id))
         .join(StudySet, StudySet.user_id == User.id)
@@ -160,14 +202,29 @@ def overview():
         .order_by(db.func.count(StudySet.id).desc(), User.id)
         .limit(5)
     ).all()
+    counts = dict(_grouped(StudySet.difficulty))
+    difficulty = [(label, counts.get(key, 0), colour) for key, label, colour in DIFFICULTY_COLOURS]
+    timelines = [(key, title, _daily(column)) for key, title, column in
+                 (("signups", "Sign-ups", User.created_at), ("sets", "Study sets made", StudySet.created_at))]
+    breakdowns = [("level", "Level of study", levels), ("country", "Top countries", countries),
+                  ("signin", "Sign-in method", providers)]
+    # What the charts draw. The same rows are offered as tables on the page.
+    chart_data = {key: {"label": title, "labels": [day.strftime("%d %b") for day, _ in days],
+                        "values": [n for _, n in days]} for key, title, days in timelines}
+    chart_data.update({key: {"label": title, "labels": [label for label, _ in rows],
+                             "values": [n for _, n in rows]} for key, title, rows in breakdowns})
+    chart_data["difficulty"] = {"label": "Study sets", "labels": [r[0] for r in difficulty],
+                                "values": [r[1] for r in difficulty], "colours": [r[2] for r in difficulty]}
     return render_template(
         "admin/overview.html",
-        totals=totals,
-        new_messages=_count(ContactMessage, ContactMessage.handled_at.is_(None)),
-        charts=[("Sign-ups", _daily(User.created_at)), ("Study sets made", _daily(StudySet.created_at))],
-        breakdowns=[("Sign-in method", providers), ("Level of study", levels), ("Set difficulty", difficulties)],
+        chart_data=chart_data,
+        kpis=kpis,
+        timelines=timelines,
+        activity=_recent_activity(),
+        difficulty=difficulty,
+        set_total=sum(r[1] for r in difficulty),
+        breakdowns=breakdowns,
         top=top,
-        recent=db.session.execute(db.select(User).order_by(User.id.desc()).limit(5)).scalars().all(),
     )
 
 
