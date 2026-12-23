@@ -2,7 +2,7 @@
 import logging
 import os
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 
 import click
@@ -479,6 +479,12 @@ def logout():
 
 
 # ------------------------------------------------------------------------------ account
+
+
+# Read on every request, so the footer moves to the new year without a redeploy.
+@app.context_processor
+def copyright_year():
+    return {"current_year": datetime.now(timezone.utc).year}
 
 
 @app.context_processor

@@ -1038,3 +1038,14 @@ def test_delete_account_removes_only_that_users_sets():
         owners = db.session.execute(db.select(StudySet.user_id)).scalars().all()
         assert leaving.user_id not in owners and staying.user_id in owners
         assert db.session.get(User, leaving.user_id) is None
+
+
+def test_footer_year_follows_the_clock(monkeypatch):
+    class NewYear(app_module.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2031, 1, 1, tzinfo=tz)
+
+    monkeypatch.setattr(app_module, "datetime", NewYear)
+    with app.test_request_context():
+        assert app_module.copyright_year() == {"current_year": 2031}
