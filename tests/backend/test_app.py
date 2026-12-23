@@ -45,7 +45,8 @@ import app as app_module  # noqa: E402
 import exporters  # noqa: E402
 import extraction  # noqa: E402
 import gemini
-import oauth  # noqa: E402
+import oauth
+import turnstile  # noqa: E402
 import generator  # noqa: E402
 import mailer  # noqa: E402
 from models import ContactMessage, Lesson, Question, StudySet, User, db  # noqa: E402
@@ -247,7 +248,7 @@ def test_database_url_rewrite(monkeypatch):
 def test_options_are_shuffled_and_answer_tracked():
     positions = set()
     for _ in range(200):
-        result, length_cue = generator.validate_question(question(1), "masters")
+        result, length_cue = generator.validate_question(question(1), "medium")
         assert result["options"][result["answer_index"]].startswith("Right mechanism")
         assert result["option_rationales"][result["answer_index"]] == "Follows from margins."
         assert len(set(result["options"])) == 4 and not length_cue
@@ -267,25 +268,25 @@ def test_options_are_shuffled_and_answer_tracked():
     {"explanation": "Option B is right because of margins."},
 ])
 def test_bad_questions_are_dropped(changes):
-    assert generator.validate_question(question(1, **changes), "masters") is None
+    assert generator.validate_question(question(1, **changes), "medium") is None
 
 
 def test_source_references_are_rejected_but_subject_wording_is_not():
     bad = "In the lecture, which mechanism was said to dominate the market outcome here?"
-    assert generator.validate_question(question(1, stem=bad), "masters") is None
+    assert generator.validate_question(question(1, stem=bad), "medium") is None
     fine = "A beam cracks where stress in the material concentrates. Which mechanism explains it?"
-    assert generator.validate_question(question(1, stem=fine), "masters") is not None
+    assert generator.validate_question(question(1, stem=fine), "medium") is not None
 
 
 def test_length_cue_is_flagged():
     long = {"text": "Right, because " + "of many carefully qualified conditions " * 4, "rationale": "r"}
-    assert generator.validate_question(question(1, correct_option=long), "phd")[1] is True
+    assert generator.validate_question(question(1, correct_option=long), "hard")[1] is True
 
 
 def test_prompt_levels_differ():
-    masters, phd = generator.quiz_prompt(5, "masters"), generator.quiz_prompt(5, "phd")
+    masters, phd = generator.quiz_prompt(5, "medium"), generator.quiz_prompt(5, "hard")
     assert "boundary condition" in phd and "boundary condition" not in masters
-    levels = generator.quiz_schema("phd")["properties"]["questions"]["items"]["properties"]
+    levels = generator.quiz_schema("hard")["properties"]["questions"]["items"]["properties"]
     assert "apply" not in levels["cognitive_level"]["enum"]
 
 
@@ -369,15 +370,15 @@ def test_model_fallback(client, monkeypatch, status):
 
 def test_quota_timeout_and_network_errors(client, monkeypatch):
     calls = mock_api(monkeypatch, FakeResponse(429))
-    response = post_text(client, difficulty="phd")
-    assert response.status_code == 429 and b"quota" in response.data and b"phd" in response.data
+    response = post_text(client, difficulty="hard")
+    assert response.status_code == 429 and b"quota" in response.data and b"hard" in response.data
     assert len(calls) == 3
     mock_api(monkeypatch, requests.Timeout())
     assert b"too long" in post_text(client).data
     mock_api(monkeypatch, requests.ConnectionError())
     assert post_text(client).status_code == 502
     with app.app_context():
-        assert not db.session.execute(db.select(StudySet).filter_by(difficulty="phd")).all()
+        assert not db.session.execute(db.select(StudySet).filter_by(difficulty="hard")).all()
 
 
 def test_rate_limit(client, monkeypatch):
@@ -387,7 +388,7 @@ def test_rate_limit(client, monkeypatch):
 
 
 @pytest.mark.parametrize("data", [
-    {"num_questions": "7"}, {"difficulty": "easy"}, {"mode": "x"}, {"text": ""}, {"text": "too short"},
+    {"num_questions": "7"}, {"difficulty": "phd"}, {"mode": "x"}, {"text": ""}, {"text": "too short"},
 ])
 def test_invalid_input(client, data):
     assert post_text(client, **data).status_code == 400
@@ -656,7 +657,7 @@ def test_library_and_delete(client, monkeypatch):
 
 def test_ownerless_sets_stay_viewable_but_cannot_be_deleted(client, anon):
     with app.app_context():
-        study_set = StudySet(title="Old", difficulty="masters")
+        study_set = StudySet(title="Old", difficulty="medium")
         study_set.questions = [Question(number=1, data={"stem": "s", "options": list("abcd"), "answer_index": 0})]
         db.session.add(study_set)
         db.session.commit()
@@ -1049,3 +1050,43 @@ def test_footer_year_follows_the_clock(monkeypatch):
     monkeypatch.setattr(app_module, "datetime", NewYear)
     with app.test_request_context():
         assert app_module.copyright_year() == {"current_year": 2031}
+
+
+# ------------------------------------------------------------ levels and bot check
+
+
+def test_three_levels_and_old_sets_still_work():
+    assert generator.CHOICES == ("easy", "medium", "hard")
+    for level in generator.CHOICES:
+        assert generator.quiz_prompt(5, level)
+    assert generator.LEVELS["phd"] is generator.LEVELS["hard"]
+    assert generator.LEVELS["masters"] is generator.LEVELS["medium"]
+
+
+def turnstile_on(monkeypatch, success):
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", "site")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secret")
+
+    class Reply:
+        def json(self):
+            return {"success": success}
+
+    monkeypatch.setattr(turnstile.requests, "post", lambda *a, **k: Reply())
+
+
+def test_bot_check_blocks_and_allows_signup(anon, monkeypatch):
+    turnstile_on(monkeypatch, False)
+    assert signup(anon, **{"cf-turnstile-response": "t"}).status_code == 400
+    turnstile_on(monkeypatch, True)
+    assert signup(anon).status_code == 400  # no token at all
+    assert signup(anon, **{"cf-turnstile-response": "t"}).status_code == 303
+
+
+def test_bot_check_covers_login_contact_and_upload(anon, client, monkeypatch):
+    turnstile_on(monkeypatch, False)
+    login = {"email": "a@example.com", "password": "whatever1", "cf-turnstile-response": "t"}
+    assert anon.post("/login/", data=login).status_code == 400
+    message = {"name": "A", "email": "a@example.com", "topic": "general",
+               "message": "A long enough message.", "cf-turnstile-response": "t"}
+    assert anon.post("/contact/", data=message).status_code == 400
+    assert post_text(client, **{"cf-turnstile-response": "t"}).status_code == 400

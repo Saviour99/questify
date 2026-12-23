@@ -23,6 +23,7 @@ import gemini
 import generator
 import mailer
 import oauth
+import turnstile
 from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db
 from ratelimit import RateLimiter
 
@@ -262,6 +263,8 @@ def contact():
         return contact_page("Choose a topic.", 400, form)
     if not 10 <= len(message) <= 5000:
         return contact_page("Write a message of 10 to 5000 characters.", 400, form)
+    if not human():
+        return contact_page(turnstile.MESSAGE, 400, form)
     if not contact_limiter.allow(client_address()):
         return contact_page("You have sent several messages. Please try again later.", 429, form)
 
@@ -421,6 +424,8 @@ def signup():
         error = "Accept the terms of use to create an account."
     if error:
         return page(error, 400, form)
+    if not human():
+        return page(turnstile.MESSAGE, 400, form)
     if not signup_limiter.allow(client_address()):
         return page("Too many sign-up attempts. Please try again later.", 429, form)
 
@@ -455,6 +460,8 @@ def login():
     form = {"email": email, "remember": request.form.get("remember")}
     if not login_limiter.allow(client_address()):
         return page("Too many attempts. Please wait a few minutes and try again.", 429, form)
+    if not human():
+        return page(turnstile.MESSAGE, 400, form)
     user = None
     if accounts.valid_email(email):
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
@@ -479,6 +486,15 @@ def logout():
 
 
 # ------------------------------------------------------------------------------ account
+
+
+@app.context_processor
+def bot_check():
+    return {"turnstile_site_key": turnstile.site_key()}
+
+
+def human():
+    return turnstile.passed(request.form.get("cf-turnstile-response"), client_address())
 
 
 # Read on every request, so the footer moves to the new year without a redeploy.
@@ -629,11 +645,13 @@ def upload():
         return upload_page()
 
     form = request.form.to_dict()
+    if not human():
+        return upload_page(turnstile.MESSAGE, 400, form)
     try:
         mode = parse_choice("mode", MODES, "both")
         num_questions = parse_choice("num_questions", QUESTION_COUNTS, 10)
         num_cards = parse_choice("num_cards", CARD_COUNTS, 20)
-        difficulty = parse_choice("difficulty", tuple(generator.LEVELS), "masters")
+        difficulty = parse_choice("difficulty", generator.CHOICES, "medium")
     except ValueError as exc:
         return upload_page(str(exc), 400, form)
 

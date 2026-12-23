@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Questify{% endblock %}</title>
-  <meta name="description" content="{% block description %}Turn your course material into postgraduate-level questions, flashcards and lessons.{% endblock %}">
+  <meta name="description" content="{% block description %}Turn your course material into questions, flashcards and lessons at easy, medium or hard level.{% endblock %}">
   {% block robots %}{% endblock %}
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23161b38'/%3E%3Crect x='6' y='19' width='20' height='6' fill='%23ffe566'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' text-anchor='middle' fill='%23fff'%3EQ%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,9 +13,16 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script>document.documentElement.classList.add('js');</script>
   <script src="{{ url_for('static', filename='scripts/index.js') }}" defer></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
+  {% if request.cookies.get('cookie_notice') != '1' %}
+  <section class="cookie" aria-label="Cookie notice" data-cookie-notice hidden>
+    <p>Questify uses only essential cookies, to keep you signed in and protect forms. No analytics or advertising. <a href="{{ url_for('privacy') }}#cookies">About our cookies</a></p>
+    <button type="button" class="btn btn-small" data-cookie-ok>Got it</button>
+  </section>
+  {% endif %}
   <header class="site-head">
     <div class="wrap">
       <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
@@ -23,7 +30,7 @@
       <nav class="site-nav" id="site-nav" aria-label="Main">
         {% set groups = [
           ('Product', [('features', 'Features', 'Questions, flashcards, lessons, exports'), ('how_it_works', 'How it works', 'From source to study set'), ('upload', 'Make a study set', 'Upload a file or paste text')]),
-          ('Use cases', [('use_cases', 'All use cases', 'Where it helps in postgraduate study'), ('use_cases#exams', 'Comprehensive exams', 'Qualifying and final papers'), ('use_cases#reading', 'Reading and seminars', 'Papers, chapters, slides'), ('use_cases#teaching', 'Teaching', 'Draft questions for your class')]),
+          ('Use cases', [('use_cases', 'All use cases', 'Where it helps in your study'), ('use_cases#exams', 'Exam preparation', 'Finals and comprehensives'), ('use_cases#reading', 'Reading and seminars', 'Papers, chapters, slides'), ('use_cases#teaching', 'Teaching', 'Draft questions for your class')]),
           ('Resources', [('help_centre', 'Help centre', 'Guides and troubleshooting'), ('faq', 'FAQ', 'Short answers'), ('privacy', 'Privacy', 'What happens to your material')]),
           ('About', [('about', 'About Questify', 'Why it exists'), ('creator', 'Creator', 'Who builds it'), ('contact', 'Contact', 'Send a message')])
         ] %}
@@ -67,7 +74,8 @@
     <div class="wrap foot-grid">
       <div class="foot-brand">
         <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
-        <p>Postgraduate-level questions, flashcards and lessons, written from the material you choose.</p>
+        <p class="foot-line">Be examined on your own reading.</p>
+        <p>Questions, flashcards and lessons, written from the material you choose.</p>
         <p class="small">Generated content can be wrong. Check it against your source.</p>
       </div>
       <nav aria-label="Product">
@@ -95,16 +103,10 @@
           <li><a href="{{ url_for('about') }}">About</a></li>
           <li><a href="{{ url_for('creator') }}">Creator</a></li>
           <li><a href="{{ url_for('contact') }}">Contact</a></li>
-          <li><a href="https://github.com/Saviour99/questify" rel="noopener">Source on GitHub</a></li>
         </ul>
       </nav>
-      <nav aria-label="Legal">
-        <h2>Legal</h2>
-        <ul>
-          <li><a href="{{ url_for('privacy') }}">Privacy</a></li>
-          <li><a href="{{ url_for('terms') }}">Terms of use</a></li>
-        </ul>
-        <h2>Contact</h2>
+      <nav aria-label="Contact details">
+        <h2>Get in touch</h2>
         <ul>
           <li><a href="mailto:questify@gmail.com">questify@gmail.com</a></li>
           <li><a href="tel:+233245503920">+233 245503920</a></li>
@@ -112,9 +114,16 @@
         </ul>
       </nav>
     </div>
-    <div class="wrap foot-base">
-      <p>&copy; {{ current_year }} Questify. All rights reserved.</p>
-      <p><a href="#content">Back to top</a></p>
+    <div class="foot-bottom">
+      <div class="wrap foot-base">
+        <p class="foot-copy"><span class="foot-mark" aria-hidden="true">Q</span>&copy; {{ current_year }} Questify. All rights reserved.</p>
+        <ul class="foot-legal">
+          <li><a href="{{ url_for('privacy') }}">Privacy</a></li>
+          <li><a href="{{ url_for('terms') }}">Terms of use</a></li>
+          <li><a href="{{ url_for('privacy') }}#cookies">Cookies</a></li>
+        </ul>
+        <a class="to-top" href="#content">Back to top <span aria-hidden="true">&uarr;</span></a>
+      </div>
     </div>
   </footer>
 </body>

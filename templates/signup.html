@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Create an account | Questify{% endblock %}
+{% block head %}{% include "_turnstile_js.html" %}{% endblock %}
 {% block content %}
 {% set f = form|default({}, true) %}
 {% set error = error|default(none) %}
@@ -21,6 +22,7 @@
       {% set p = f %}{% set level_required = true %}
       {% include "_profile.html" %}
       <label class="tick"><input type="checkbox" name="accept_terms" value="1" required{% if f.get('accept_terms') %} checked{% endif %}> <span>I agree to the <a href="{{ url_for('terms') }}">terms of use</a> and have read the <a href="{{ url_for('privacy') }}">privacy notice</a>.</span></label>
+      {% include "_turnstile.html" %}
       <button class="btn btn-big" type="submit">Create account</button>
     </form>
     <p>Already registered? <a href="{{ url_for('login', next=next_url or none) }}">Log in</a></p>
@@ -28,7 +30,7 @@
   <aside class="auth-aside">
     <h2>What you get, free</h2>
     <ul class="ticks">
-      <li>Master's and PhD-level questions with reasons for every option.</li>
+      <li>Easy, medium and hard questions with reasons for every option.</li>
       <li>Flashcards and lessons from your own material.</li>
       <li>A private library with exports.</li>
     </ul>

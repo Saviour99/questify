@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import exports, delete_set with context %}
+{% from "_levels.html" import level_names %}
 {% block title %}My library | Questify{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -20,7 +21,7 @@
       <div>
         <h2><a href="{{ url_for('quiz' if s['has_quiz'] else 'flashcards', token=s['token']) }}">{{ s['title'] }}</a></h2>
         <p class="set-meta">
-          <span>{{ 'PhD' if s['difficulty'] == 'phd' else "Master's" }}</span>
+          <span>{{ level_names.get(s['difficulty'], 'Medium') }}</span>
           {% if s['created_at'] %}<span><time datetime="{{ s['created_at'].isoformat() }}">{{ s['created_at'].strftime('%d %B %Y') }}</time></span>{% endif %}
           {% if s['question_count'] %}<span>{{ s['question_count'] }} question{{ '' if s['question_count'] == 1 else 's' }}</span>{% endif %}
           {% if s['card_count'] %}<span>{{ s['card_count'] }} card{{ '' if s['card_count'] == 1 else 's' }}</span>{% endif %}

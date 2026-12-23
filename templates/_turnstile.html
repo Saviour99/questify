@@ -1,0 +1,8 @@
+{# Cloudflare Turnstile, only when the server has a site key. #}
+{% if turnstile_site_key|default('') %}
+<div>
+  <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-size="flexible"></div>
+  <p class="small bot-wait" role="alert" hidden>Please complete the check above, then try again.</p>
+  <noscript><p class="small">JavaScript is needed for the check that you are not a bot.</p></noscript>
+</div>
+{% endif %}

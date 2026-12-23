@@ -43,6 +43,34 @@
     }
   });
 
+  /* Cookie notice: shown only when JavaScript can remember that it was dismissed */
+  const notice = $("[data-cookie-notice]");
+  if (notice) {
+    notice.hidden = false;
+    document.documentElement.classList.add("has-cookie");
+    $("[data-cookie-ok]", notice).addEventListener("click", () => {
+      const secure = location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `cookie_notice=1; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
+      notice.hidden = true;
+      document.documentElement.classList.remove("has-cookie");
+      $("#content").focus({ preventScroll: true });
+    });
+  }
+
+  /* Bot check: true (with a message) while the Turnstile widget has no token yet */
+  const botPending = (form) => {
+    const widget = $(".cf-turnstile", form);
+    if (!widget) return false;
+    const token = $("[name=cf-turnstile-response]", form);
+    const pending = !token || !token.value;
+    $(".bot-wait", form).hidden = !pending;
+    return pending;
+  };
+  /* A token works once, so a page restored with Back needs a fresh one. */
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && window.turnstile && $(".cf-turnstile")) window.turnstile.reset();
+  });
+
   /* Show or hide a password */
   $$("[data-reveal]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -57,7 +85,7 @@
   /* Short forms: ignore a second submit */
   $$("[data-once]").forEach((form) => {
     form.addEventListener("submit", (e) => {
-      if (form.dataset.sending) { e.preventDefault(); return; }
+      if (form.dataset.sending || botPending(form)) { e.preventDefault(); return; }
       form.dataset.sending = "true";
     });
   });
@@ -456,6 +484,7 @@
       }
       if (problem) { e.preventDefault(); showError(problem); return; }
       showError("");
+      if (botPending(form)) { e.preventDefault(); return; }
       startBusy(form);
     });
   }

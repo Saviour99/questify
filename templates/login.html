@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Log in | Questify{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block head %}{% include "_turnstile_js.html" %}{% endblock %}
 {% block content %}
 {% set f = form|default({}, true) %}
 {% set error = error|default(none) %}
@@ -18,6 +19,7 @@
       <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
       <button type="button" class="linklike small js-only" data-reveal aria-pressed="false">Show password</button>
       <label class="tick"><input type="checkbox" name="remember" value="1"{% if f.get('remember') %} checked{% endif %}> Keep me logged in on this device</label>
+      {% include "_turnstile.html" %}
       <button class="btn btn-big" type="submit">Log in</button>
       <p class="small soft">Forgot your password? There is no automated reset yet. <a href="{{ url_for('contact') }}">Contact us</a> to reset it.</p>
     </form>

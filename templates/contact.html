@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import page_head with context %}
 {% block title %}Contact Questify{% endblock %}
+{% block head %}{% include "_turnstile_js.html" %}{% endblock %}
 {% block content %}
 {% set f = form|default({}, true) %}
 {% set error = error|default(none) %}
@@ -32,6 +33,7 @@
       <label class="field">Message<textarea name="message" maxlength="5000" required>{{ f.get('message', '') }}</textarea></label>
       <div class="trap" aria-hidden="true"><label>Leave this field empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
       <p class="small soft">We store your name, email and message so that we can reply. See the <a href="{{ url_for('privacy') }}">privacy notice</a>.</p>
+      {% include "_turnstile.html" %}
       <div class="actions"><button class="btn btn-big" type="submit">Send message</button></div>
     </form>
     {% endif %}
