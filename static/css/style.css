@@ -498,3 +498,6 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
 .brand { display: inline-flex; align-items: center; gap: 0.55rem; }
 .brand img { width: 2.25rem; height: 2.25rem; flex: none; }
 .site-foot .brand img { width: 2.75rem; height: 2.75rem; border-radius: 9px; box-shadow: 0 0 0 1px #8b90ad; }
+
+.keys-panel { max-width: 40rem; }
+.keys-panel code { overflow-wrap: anywhere; }

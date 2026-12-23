@@ -77,6 +77,41 @@
   };
   fitBotCheck();
   window.addEventListener("resize", fitBotCheck);
+  /* Admin: keys can be saved only after the widget, drawn with the new site key, passes. */
+  const setup = document.querySelector("[data-turnstile-setup]");
+  if (setup) {
+    const box = setup.querySelector("[data-turnstile-box]");
+    const save = setup.querySelector("[data-turnstile-save]");
+    const note = setup.querySelector("[data-turnstile-note]");
+    let widgetId = null;
+    const clear = () => {
+      if (widgetId !== null) window.turnstile.remove(widgetId);
+      widgetId = null;
+      save.disabled = true;
+      note.textContent = "";
+    };
+    setup.querySelector("[name=site_key]").addEventListener("input", clear);
+    setup.querySelector("[data-turnstile-test]").addEventListener("click", () => {
+      const sitekey = setup.querySelector("[name=site_key]").value.trim();
+      clear();
+      if (!sitekey) { note.textContent = "Enter the site key first."; return; }
+      if (!window.turnstile) { note.textContent = "Cloudflare has not loaded yet. Try again in a moment."; return; }
+      const fail = () => {
+        save.disabled = true;
+        note.textContent = "Cloudflare rejected the site key. Check it, and the widget's hostnames.";
+      };
+      try {
+        widgetId = window.turnstile.render(box, {
+          sitekey,
+          size: "flexible",
+          callback: () => { save.disabled = false; note.textContent = "The site key works. Now save."; },
+          "error-callback": () => { fail(); return true; },
+          "expired-callback": () => { save.disabled = true; },
+        });
+      } catch (error) { fail(); }
+    });
+  }
+
   /* A token works once, so a page restored with Back needs a fresh one. */
   window.addEventListener("pageshow", (e) => {
     if (e.persisted && window.turnstile && $(".cf-turnstile")) window.turnstile.reset();
