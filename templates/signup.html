@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Create an account | Questify{% endblock %}
+{% block head %}{% include "_turnstile_js.html" %}{% endblock %}
 {% block content %}
 {% set f = form|default({}, true) %}
 {% set error = error|default(none) %}
@@ -8,6 +9,7 @@
   <div>
     <h1>Create your account</h1>
     {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    {% include "_social.html" %}
     <form class="form sheet" method="post" action="{{ url_for('signup', next=next_url or none) }}" data-once>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
@@ -15,16 +17,19 @@
       <label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required value="{{ f.get('email', '') }}"></label>
       <label class="field">Password<input type="password" name="password" autocomplete="new-password" minlength="8" required aria-describedby="pw-help"></label>
       <p class="small soft" id="pw-help">At least 8 characters. Use one you do not use elsewhere.</p>
-      <button type="button" class="linklike small js-only" data-reveal aria-pressed="false">Show password</button>
+      <label class="field">Confirm password<input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
+      {% set p = f %}{% set level_required = true %}
+      {% include "_profile.html" %}
+      <label class="tick"><input type="checkbox" name="accept_terms" value="1" required{% if f.get('accept_terms') %} checked{% endif %}> <span>I agree to the <a href="{{ url_for('terms') }}">terms of use</a> and have read the <a href="{{ url_for('privacy') }}">privacy notice</a>.</span></label>
+      {% include "_turnstile.html" %}
       <button class="btn btn-big" type="submit">Create account</button>
-      <p class="small soft">By creating an account you agree to the <a href="{{ url_for('terms') }}">terms of use</a> and have read the <a href="{{ url_for('privacy') }}">privacy notice</a>.</p>
     </form>
     <p>Already registered? <a href="{{ url_for('login', next=next_url or none) }}">Log in</a></p>
   </div>
   <aside class="auth-aside">
     <h2>What you get, free</h2>
     <ul class="ticks">
-      <li>Master's and PhD-level questions with reasons for every option.</li>
+      <li>Easy, medium and hard questions with reasons for every option.</li>
       <li>Flashcards and lessons from your own material.</li>
       <li>A private library with exports.</li>
     </ul>

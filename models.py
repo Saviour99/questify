@@ -38,6 +38,16 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(254), nullable=False, unique=True, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=_now)
+    # Profile details; empty for older accounts and Google or Apple sign-ups.
+    study_level = db.Column(db.String(20))
+    institution = db.Column(db.String(150))
+    field_of_study = db.Column(db.String(150))
+    country = db.Column(db.String(80))
+    # Set once the account is linked to Google or Apple.
+    oauth_provider = db.Column(db.String(10))
+    oauth_sub = db.Column(db.String(255))
+
+    __table_args__ = (db.UniqueConstraint("oauth_provider", "oauth_sub", name="uq_users_oauth"),)
 
 
 class ContactMessage(db.Model):

@@ -1,7 +1,8 @@
 """Questify: postgraduate-level quizzes, flashcards and lessons from course material."""
 import logging
 import os
-from datetime import timedelta
+import secrets
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 
 import click
@@ -21,6 +22,8 @@ import extraction
 import gemini
 import generator
 import mailer
+import oauth
+import turnstile
 from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db
 from ratelimit import RateLimiter
 
@@ -260,6 +263,8 @@ def contact():
         return contact_page("Choose a topic.", 400, form)
     if not 10 <= len(message) <= 5000:
         return contact_page("Write a message of 10 to 5000 characters.", 400, form)
+    if not human():
+        return contact_page(turnstile.MESSAGE, 400, form)
     if not contact_limiter.allow(client_address()):
         return contact_page("You have sent several messages. Please try again later.", 429, form)
 
@@ -298,6 +303,101 @@ def sign_in(user, remember=False):
     login_user(user, remember=remember)
 
 
+# ---------------------------------------------------------------- Google and Apple sign-in
+
+# A password hash that no password can match, for accounts made through a provider.
+NO_PASSWORD = "!"
+
+
+@app.context_processor
+def social_sign_in():
+    return {"oauth_providers": oauth.configured()}
+
+
+def _redirect_uri(provider):
+    return url_for("oauth_callback", provider=provider, _external=True)
+
+
+def _login_failed(message, status=400):
+    return render_template("login.html", error=message, form={}, next=None), status
+
+
+@app.route("/auth/<provider>/")
+def oauth_start(provider):
+    if provider not in oauth.configured():
+        abort(404)
+    pending = {
+        "provider": provider,
+        "state": secrets.token_urlsafe(24),
+        "nonce": secrets.token_urlsafe(24),
+        "next": accounts.safe_next(request.args.get("next")),
+    }
+    session["oauth"] = pending
+    return redirect(
+        oauth.authorization_url(provider, _redirect_uri(provider), pending["state"], pending["nonce"])
+    )
+
+
+@app.route("/auth/<provider>/callback", methods=["GET", "POST"])
+@csrf.exempt  # Apple posts from its own site; the `state` check below covers forgery.
+def oauth_callback(provider):
+    if provider not in oauth.configured():
+        abort(404)
+    if request.method == "POST":
+        # A cross-site POST arrives without our SameSite=Lax cookie. Coming back
+        # with a GET lets the browser send it.
+        fields = {k: request.form[k] for k in ("code", "state", "error") if k in request.form}
+        return redirect(url_for("oauth_callback", provider=provider, **fields), code=303)
+
+    label = oauth.PROVIDERS[provider]["label"]
+    failed = f"{label} sign-in did not complete. Please try again."
+    pending = session.pop("oauth", None)
+    code, state = request.args.get("code"), request.args.get("state") or ""
+    if (
+        not pending
+        or pending["provider"] != provider
+        or not secrets.compare_digest(pending["state"].encode(), state.encode())
+        or not code
+    ):
+        return _login_failed(failed)
+    if not login_limiter.allow(client_address()):
+        return _login_failed("Too many attempts. Please wait a few minutes and try again.", 429)
+    try:
+        claims = oauth.fetch_claims(provider, code, _redirect_uri(provider), pending["nonce"])
+    except oauth.OAuthError as exc:
+        log.warning("%s sign-in failed: %s", label, exc)
+        return _login_failed(failed)
+
+    subject, email = str(claims["sub"]), str(claims["email"]).strip().lower()
+    user = db.session.execute(
+        db.select(User).filter_by(oauth_provider=provider, oauth_sub=subject)
+    ).scalar_one_or_none()
+    if user is None:
+        if not accounts.valid_email(email):
+            return _login_failed(failed)
+        user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
+        if user is not None and user.password_hash != NO_PASSWORD:
+            # Sign-up does not verify addresses, so whoever made this account may
+            # not own the email. Link only after they prove they know its password.
+            session["link"] = {"provider": provider, "sub": subject, "email": email}
+            return _login_failed(
+                f"You already have an account with this email. Log in with your password once "
+                f"to connect {label}."
+            )
+        if user is None:
+            name = accounts.clean_line(str(claims.get("name") or email.split("@")[0]))[:100]
+            user = User(name=name, email=email, password_hash=NO_PASSWORD,
+                        oauth_provider=provider, oauth_sub=subject)
+            db.session.add(user)
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                return _login_failed(failed)
+    sign_in(user)
+    return redirect(pending["next"] or url_for("library"), code=303)
+
+
 @app.route("/signup/", methods=["GET", "POST"])
 def signup():
     if current_user.is_authenticated:
@@ -312,17 +412,28 @@ def signup():
     name = accounts.clean_line(request.form.get("name"))
     email = (request.form.get("email") or "").strip().lower()
     password = request.form.get("password") or ""
-    form = {"name": name, "email": email}
+    profile = accounts.read_profile(request.form)
+    accepted = request.form.get("accept_terms")
+    form = {"name": name, "email": email, "accept_terms": accepted, **profile}
     error = accounts.check_signup(name, email, password)
+    if not error:
+        error = accounts.check_new_password(password, request.form.get("password_confirm") or "")
+    if not error and profile["study_level"] not in accounts.STUDY_LEVELS:
+        error = "Choose your level of study."
+    if not error and not accepted:
+        error = "Accept the terms of use to create an account."
     if error:
         return page(error, 400, form)
+    if not human():
+        return page(turnstile.MESSAGE, 400, form)
     if not signup_limiter.allow(client_address()):
         return page("Too many sign-up attempts. Please try again later.", 429, form)
 
     taken = "An account with that email already exists. Log in instead."
     if db.session.execute(db.select(User.id).filter_by(email=email)).first():
         return page(taken, 400, form)
-    user = User(name=name, email=email, password_hash=accounts.hash_password(password))
+    user = User(name=name, email=email, password_hash=accounts.hash_password(password),
+                **{k: v or None for k, v in profile.items()})
     db.session.add(user)
     try:
         db.session.commit()
@@ -349,11 +460,20 @@ def login():
     form = {"email": email, "remember": request.form.get("remember")}
     if not login_limiter.allow(client_address()):
         return page("Too many attempts. Please wait a few minutes and try again.", 429, form)
+    if not human():
+        return page(turnstile.MESSAGE, 400, form)
     user = None
     if accounts.valid_email(email):
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
     if not accounts.password_matches(user, password):
         return page("Wrong email or password.", 401, form)
+    link = session.get("link")
+    if link and link["email"] == user.email and not user.oauth_sub:
+        user.oauth_provider, user.oauth_sub = link["provider"], link["sub"]
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
     sign_in(user, remember=bool(request.form.get("remember")))
     return redirect(next_path or url_for("library"), code=303)
 
@@ -362,6 +482,89 @@ def login():
 def logout():
     session.clear()
     logout_user()
+    return redirect(url_for("home"), code=303)
+
+
+# ------------------------------------------------------------------------------ account
+
+
+@app.context_processor
+def bot_check():
+    return {"turnstile_site_key": turnstile.site_key()}
+
+
+def human():
+    return turnstile.passed(request.form.get("cf-turnstile-response"), client_address())
+
+
+# Read on every request, so the footer moves to the new year without a redeploy.
+@app.context_processor
+def copyright_year():
+    return {"current_year": datetime.now(timezone.utc).year}
+
+
+@app.context_processor
+def study_levels():
+    return {"study_levels": accounts.STUDY_LEVELS}
+
+
+def _account_page(error=None, status=200):
+    return render_template(
+        "account.html",
+        error=error,
+        saved=request.args.get("saved"),
+        has_password=current_user.password_hash != NO_PASSWORD,
+    ), status
+
+
+@app.route("/account/", methods=["GET", "POST"])
+@login_required
+def account():
+    if request.method == "GET":
+        return _account_page()
+    action = request.form.get("action")
+    has_password = current_user.password_hash != NO_PASSWORD
+
+    if action == "profile":
+        name = accounts.clean_line(request.form.get("name"))
+        profile = accounts.read_profile(request.form)
+        if not name or len(name) > 100:
+            return _account_page("Enter your name (up to 100 characters).", 400)
+        if profile["study_level"] and profile["study_level"] not in accounts.STUDY_LEVELS:
+            return _account_page("Choose a level from the list.", 400)
+        current_user.name = name
+        for key, value in profile.items():
+            setattr(current_user, key, value or None)
+        db.session.commit()
+        return redirect(url_for("account", saved="profile"), code=303)
+
+    if action not in ("password", "delete"):
+        abort(400)
+    if not login_limiter.allow(client_address()):
+        return _account_page("Too many attempts. Please wait a few minutes and try again.", 429)
+    if has_password and not accounts.password_matches(current_user, request.form.get("current_password") or ""):
+        return _account_page("Your current password is not right.", 401)
+
+    if action == "password":
+        password = request.form.get("password") or ""
+        error = accounts.check_new_password(password, request.form.get("password_confirm") or "")
+        if error:
+            return _account_page(error, 400)
+        current_user.password_hash = accounts.hash_password(password)
+        db.session.commit()
+        return redirect(url_for("account", saved="password"), code=303)
+
+    # Delete. Accounts without a password confirm by typing their email instead.
+    if not has_password and (request.form.get("confirm_email") or "").strip().lower() != current_user.email:
+        return _account_page("Type your email address exactly to confirm.", 400)
+    user = db.session.get(User, current_user.id)
+    # Removed one by one so that questions and cards go too, on every database.
+    for study_set in db.session.execute(db.select(StudySet).filter_by(user_id=user.id)).scalars():
+        db.session.delete(study_set)
+    session.clear()
+    logout_user()
+    db.session.delete(user)
+    db.session.commit()
     return redirect(url_for("home"), code=303)
 
 
@@ -442,11 +645,13 @@ def upload():
         return upload_page()
 
     form = request.form.to_dict()
+    if not human():
+        return upload_page(turnstile.MESSAGE, 400, form)
     try:
         mode = parse_choice("mode", MODES, "both")
         num_questions = parse_choice("num_questions", QUESTION_COUNTS, 10)
         num_cards = parse_choice("num_cards", CARD_COUNTS, 20)
-        difficulty = parse_choice("difficulty", tuple(generator.LEVELS), "masters")
+        difficulty = parse_choice("difficulty", generator.CHOICES, "medium")
     except ValueError as exc:
         return upload_page(str(exc), 400, form)
 

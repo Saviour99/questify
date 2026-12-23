@@ -1,9 +1,10 @@
 {# Shared header for quiz, flashcards and lesson. Expects study_set. #}
 {% from "_macros.html" import exports, delete_set with context %}
+{% from "_levels.html" import level_names %}
 <header class="set-head">
   <h1>{{ study_set.title }}</h1>
   <ul class="set-meta">
-    <li>{{ 'PhD' if study_set.difficulty == 'phd' else "Master's" }} level</li>
+    <li>{{ level_names.get(study_set.difficulty, 'Medium') }} level</li>
     {% if study_set.filename %}<li>From {{ study_set.filename }}</li>{% endif %}
     {% if study_set.created_at %}<li>Made <time datetime="{{ study_set.created_at.isoformat() }}">{{ study_set.created_at.strftime('%d %B %Y') }}</time></li>{% endif %}
   </ul>

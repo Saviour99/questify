@@ -83,15 +83,39 @@ html:not(.js) .submenu { display: block; position: static; width: auto; box-shad
 html:not(.js) .site-nav, html:not(.js) .nav { flex-wrap: wrap; }
 .btn.menu-btn { display: none; }
 
-.site-foot { border-top: 2px solid var(--ink); background: var(--sheet); padding-block: 3rem 1.25rem; font-size: 0.93rem; color: var(--ink-soft); }
-.foot-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 2rem; }
-.site-foot h2 { font: 700 0.95rem var(--sans); color: var(--ink); margin: 0 0 0.6rem; }
-.site-foot ul { list-style: none; margin: 0 0 1.5rem; padding: 0; }
-.site-foot li a { display: inline-block; padding-block: 0.28rem; text-decoration: none; color: var(--ink-soft); }
-.site-foot li a:hover { color: var(--pen); text-decoration: underline; }
-.foot-brand p { max-width: 18rem; margin-top: 0.75rem; }
-.foot-base { width: calc(min(100%, var(--wrap)) - 2 * var(--gutter)); padding-inline: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1rem; }
+.site-foot { position: relative; margin-top: 2rem; background: var(--ink); color: #c3c7e2; font-size: 0.93rem; }
+.site-foot::before { content: ""; display: block; height: 6px; background: var(--mark); }
+.foot-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr); gap: 2.5rem 2rem; padding-block: clamp(2.5rem, 6vw, 4rem) clamp(1.5rem, 4vw, 2.5rem); }
+.site-foot .brand { color: #fff; font-size: 2.1rem; }
+.site-foot .brand span { background: linear-gradient(transparent 90%, var(--mark) 90%); }
+.site-foot h2 { font: 600 1.1rem var(--serif); color: #fff; margin: 0 0 0.9rem; }
+.site-foot h2::after { content: ""; display: block; width: 1.5rem; height: 3px; margin-top: 0.4rem; background: var(--mark); }
+.site-foot ul { list-style: none; margin: 0; padding: 0; }
+.site-foot a { color: #c3c7e2; text-decoration: none; }
+.site-foot a:hover { color: #fff; text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 2px; }
+.site-foot li a { display: inline-block; padding-block: 0.3rem; }
+.foot-brand p { max-width: 19rem; margin: 0.75rem 0 0; }
+.foot-brand .foot-line { font: 400 1.25rem/1.4 var(--serif); color: #fff; }
+.site-foot :focus-visible { outline-color: var(--mark); }
+.foot-bottom { background: #0f1330; border-top: 1px solid #2c3260; }
+.foot-base { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 1.4rem; }
 .foot-base p { margin: 0; }
+.foot-copy { display: flex; align-items: center; gap: 0.75rem; color: #fff; }
+.foot-mark { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 6px; background: var(--mark); color: var(--ink); font: 600 1.25rem/1 var(--serif); }
+.site-foot .foot-legal { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.site-foot .to-top { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.6rem; padding: 0.45rem 1.1rem; border: 1px solid #555c93; border-radius: 999px; color: #fff; font-weight: 600; }
+.site-foot .to-top:hover { background: var(--mark); border-color: var(--mark); color: var(--ink); text-decoration: none; }
+
+/* Cookie notice: in the page flow on small screens so it covers nothing. */
+.cookie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 0.9rem var(--gutter); background: var(--mark-soft); border-bottom: 1px solid var(--rule-strong); font-size: 0.93rem; }
+.cookie p { margin: 0; flex: 1 1 16rem; }
+@media (min-width: 56rem) {
+  .cookie { position: fixed; z-index: 18; left: 1.25rem; bottom: 1.25rem; max-width: 34rem; flex-wrap: nowrap; background: var(--sheet); border: 1px solid var(--rule-strong); border-left: 6px solid var(--mark); border-radius: 6px; padding: 1rem 1.25rem; box-shadow: 0 20px 40px -20px rgb(22 27 56 / 0.5); }
+  html.has-cookie { scroll-padding-bottom: 8rem; }
+  html.has-cookie body { padding-bottom: 7rem; background-color: var(--paper); }
+}
+.bot-wait { color: var(--bad); margin: 0.4rem 0 0; }
+.level-help { margin: 0.6rem 0 0; }
 
 /* Buttons */
 .btn {
@@ -383,6 +407,7 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
 }
 @media (max-width: 40rem) {
   .pair { grid-template-columns: minmax(0, 1fr); }
+  .form.sheet { padding-inline: 0.75rem; }
   .rows > div { grid-template-columns: minmax(0, 1fr); }
   .option label { grid-template-columns: 1.75rem 1fr; gap: 0.6rem; padding: 0.65rem; }
   .option label::before { width: 1.75rem; height: 1.75rem; }
@@ -398,7 +423,23 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
   .card.flipped .face-back { visibility: visible; }
 }
 @media print {
-  .site-head, .site-foot, .rail, .toc, .set-tabs, .set-tools, .set-actions, .actions { display: none !important; }
+  .cookie, .site-head, .site-foot, .rail, .toc, .set-tabs, .set-tools, .set-actions, .actions { display: none !important; }
   .js .question .rationale, .js .question .explain { display: block !important; }
   body { background: #fff; }
 }
+
+/* Google and Apple sign-in */
+.social { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.social-btn { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 2.9rem; border-radius: 6px; font-weight: 600; text-decoration: none; border: 1px solid var(--rule); }
+.social-google { background: #fff; color: #1f1f1f; }
+.social-apple { background: #000; color: #fff; border-color: #000; }
+.social-btn:hover { filter: brightness(0.95); }
+.social-apple:hover { filter: brightness(1.4); }
+.social-or { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--ink-soft); }
+.social-or::before, .social-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+
+/* Show or hide inside the password box */
+.password-box { display: block; position: relative; }
+.field .password-box input { padding-right: 3rem; }
+.password-eye { position: absolute; top: 50%; right: 0.3rem; transform: translateY(-50%); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--ink-soft); cursor: pointer; }
+.password-eye:hover { color: var(--pen); background: var(--pen-wash); }

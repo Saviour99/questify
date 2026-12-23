@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import faq_list, closing, faq_start, faq_material, faq_output, faq_account with context %}
-{% block title %}Questify: postgraduate questions, flashcards and lessons from your material{% endblock %}
+{% block title %}Questify: questions, flashcards and lessons from your material{% endblock %}
 {% block content %}
 <div class="wrap">
   <section class="hero">
     <div class="hero-copy">
       <h1>Be examined on your own reading</h1>
-      <p class="lede">Give Questify a paper, a chapter or your lecture slides. It writes master's or PhD-level questions, flashcards and a lesson from them, and tells you why each wrong answer is wrong.</p>
+      <p class="lede">Give Questify a paper, a chapter or your lecture slides. It writes easy, medium or hard questions, flashcards and a lesson from them, and tells you why each wrong answer is wrong.</p>
       <div class="actions">
         {% if current_user.is_authenticated %}
         <a class="btn btn-big" href="{{ url_for('upload') }}">Make a study set</a>
@@ -84,20 +84,19 @@
 
 <section class="stripe" aria-labelledby="level-title">
   <div class="wrap">
-    <h2 id="level-title">Two levels, and they are different papers</h2>
-    <p class="lede">Choosing PhD does more than make the wording harder. It changes what a question has to do.</p>
+    <h2 id="level-title">Three levels, chosen for each set</h2>
+    <p class="lede">The level changes what a question asks you to do, not just how it is worded.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison of levels">
       <table class="compare">
-        <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col">Master's</th><th scope="col">PhD</th></tr></thead>
+        <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col">Easy</th><th scope="col">Medium</th><th scope="col">Hard</th></tr></thead>
         <tbody>
-          <tr><th scope="row">A question asks you to</th><td>apply a concept or method to a case you have not seen</td><td>find where the standard rule stops holding</td></tr>
-          <tr><th scope="row">Ideas combined</th><td>at least two</td><td>at least three</td></tr>
-          <tr><th scope="row">Wrong options are</th><td>the right idea used wrongly, or the wrong idea used plausibly</td><td>answers a strong master's graduate could defend</td></tr>
-          <tr><th scope="row">Flashcards probe</th><td>mechanisms, method choice, comparison</td><td>assumptions, limits, rival interpretations</td></tr>
+          <tr><th scope="row">Tests</th><td>core understanding and direct application</td><td>applying and analysing, combining ideas</td><td>evaluation and synthesis, boundary cases</td></tr>
+          <tr><th scope="row">A question might ask you to</th><td>recognise an idea at work in a plain example</td><td>work out why something happens in a new case</td><td>judge where the usual rule stops holding</td></tr>
+          <tr><th scope="row">Good for</th><td>a first pass through new material</td><td>revising what you have studied</td><td>stress-testing what you think you know</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="small soft">These are the instructions given to the model. Check that each set meets them.</p>
+    <p class="small soft">The level guides the model. Check that each set meets it.</p>
   </div>
 </section>
 
@@ -107,7 +106,7 @@
     <ol class="steps steps-4">
       <li><h3>Create an account</h3><p>A name, an email and a password of at least eight characters.</p></li>
       <li><h3>Add your material</h3><p>Upload a file or paste text.</p></li>
-      <li><h3>Set the level</h3><p>Master's or PhD, questions, cards or both, and how many.</p></li>
+      <li><h3>Set the level</h3><p>Easy, medium or hard, questions, cards or both, and how many.</p></li>
       <li><h3>Study and check</h3><p>Answer, read the reasoning, verify what matters against your source.</p></li>
     </ol>
   </section>
@@ -132,7 +131,7 @@
     <div class="columns">
       <article><h3>Before a comprehensive exam</h3><p>Turn each core reading into a paper, and see which arguments you can only recognise and cannot yet use.</p><a href="{{ url_for('use_cases') }}#exams">Exam preparation</a></article>
       <article><h3>After a dense article</h3><p>Test whether you followed the design and the inference, not just the abstract.</p><a href="{{ url_for('use_cases') }}#reading">Reading and seminars</a></article>
-      <article><h3>Ahead of a viva</h3><p>Use PhD questions on your own chapters to find assumptions an examiner could press.</p><a href="{{ url_for('use_cases') }}#viva">Thesis and viva</a></article>
+      <article><h3>Ahead of a viva</h3><p>Use hard questions on your own chapters to find assumptions an examiner could press.</p><a href="{{ url_for('use_cases') }}#viva">Thesis and viva</a></article>
       <article><h3>Across a taught module</h3><p>Build flashcards week by week from the slides and keep them in one library.</p><a href="{{ url_for('use_cases') }}#modules">Coursework</a></article>
       <article><h3>With a study group</h3><p>Export a quiz and argue about the options together.</p><a href="{{ url_for('use_cases') }}#groups">Group study</a></article>
       <article><h3>When you teach</h3><p>Draft seminar questions from your notes, then edit them in Moodle.</p><a href="{{ url_for('use_cases') }}#teaching">Teaching</a></article>

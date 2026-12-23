@@ -2,15 +2,15 @@
 {% from "_macros.html" import page_head, closing with context %}
 {% block title %}Use cases | Questify{% endblock %}
 {% block content %}
-{{ page_head("Use cases", "Six moments in postgraduate study, with a way to use Questify in each. These are suggestions, not results we have measured.") }}
+{{ page_head("Use cases", "Six moments in study and teaching, with a way to use Questify in each. These are suggestions, not results we have measured.") }}
 <div class="wrap">
   {% set cases = [
-    ('exams', 'Comprehensive and qualifying exams', 'You have a reading list and need to know which arguments you can deploy under pressure.', ['Make one PhD set per core reading.', 'Sit the quiz before you revise, to find gaps.', 'Use retry missed questions a few days later.'], 'PhD, questions and flashcards'),
-    ('reading', 'Reading groups and seminars', 'An article is due on Thursday and you want more than a summary to say about it.', ['Upload the article as a PDF so figures are read.', 'Note the options you found defensible and why they fail.', 'Bring one of them to the discussion.'], 'Master\'s or PhD, 5 to 10 questions'),
-    ('viva', 'Thesis and viva preparation', 'You know your chapters well, perhaps too well to see their weak points.', ['Paste a chapter you can safely share.', 'Look at questions about assumptions and design threats.', 'Do not upload unpublished data or confidential work.'], 'PhD, questions'),
-    ('modules', 'Taught modules', 'Slides pile up week by week and revision arrives all at once.', ['Make flashcards from each week\'s deck, speaker notes included.', 'Mark what you know as you go.', 'Turn a difficult week into a lesson.'], 'Master\'s, 20 cards'),
-    ('groups', 'Study groups', 'Explaining an option to someone else shows whether you understood it.', ['One person makes the set and exports the CSV.', 'Answer separately, then compare reasons.', 'Check disputes against the source, not the model.'], 'Either level, export to share'),
-    ('teaching', 'Teaching and tutoring', 'You need a first draft of seminar or revision questions from your own notes.', ['Generate from your notes.', 'Export Moodle GIFT and review every item.', 'Never set an unreviewed question for assessment.'], 'Either level, Moodle GIFT')
+    ('exams', 'Comprehensive and qualifying exams', 'You have a reading list and need to know which arguments you can deploy under pressure.', ['Make one hard set per core reading.', 'Sit the quiz before you revise, to find gaps.', 'Use retry missed questions a few days later.'], 'Hard, questions and flashcards'),
+    ('reading', 'Reading groups and seminars', 'An article is due on Thursday and you want more than a summary to say about it.', ['Upload the article as a PDF so figures are read.', 'Note the options you found defensible and why they fail.', 'Bring one of them to the discussion.'], 'Medium or hard, 5 to 10 questions'),
+    ('viva', 'Thesis and viva preparation', 'You know your chapters well, perhaps too well to see their weak points.', ['Paste a chapter you can safely share.', 'Look at questions about assumptions and design threats.', 'Do not upload unpublished data or confidential work.'], 'Hard, questions'),
+    ('modules', 'Taught modules', 'Slides pile up week by week and revision arrives all at once.', ['Make flashcards from each week\'s deck, speaker notes included.', 'Mark what you know as you go.', 'Turn a difficult week into a lesson.'], 'Easy or medium, 20 cards'),
+    ('groups', 'Study groups', 'Explaining an option to someone else shows whether you understood it.', ['One person makes the set and exports the CSV.', 'Answer separately, then compare reasons.', 'Check disputes against the source, not the model.'], 'Any level, export to share'),
+    ('teaching', 'Teaching and tutoring', 'You need a first draft of seminar or revision questions from your own notes.', ['Generate from your notes.', 'Export Moodle GIFT and review every item.', 'Never set an unreviewed question for assessment.'], 'Any level, Moodle GIFT')
   ] %}
   {% for id, title, problem, steps, setting in cases %}
   <section class="split case" id="{{ id }}" aria-labelledby="{{ id }}-title">

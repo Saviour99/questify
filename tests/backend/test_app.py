@@ -2,7 +2,9 @@
 import csv
 import io
 import itertools
+import base64
 import json
+import time
 import os
 import re
 import sqlite3
@@ -13,6 +15,7 @@ import tempfile
 from urllib.parse import unquote
 
 import pytest
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
@@ -41,7 +44,9 @@ import accounts  # noqa: E402
 import app as app_module  # noqa: E402
 import exporters  # noqa: E402
 import extraction  # noqa: E402
-import gemini  # noqa: E402
+import gemini
+import oauth
+import turnstile  # noqa: E402
 import generator  # noqa: E402
 import mailer  # noqa: E402
 from models import ContactMessage, Lesson, Question, StudySet, User, db  # noqa: E402
@@ -55,6 +60,7 @@ TEMPLATES = {
     "about.html": "about",
     "contact.html": "contact",
     "creator.html": "creator",
+    "account.html": "{{ error or '' }} {{ current_user.institution or '' }}",
     "upload.html": "upload {{ max_upload_mb }} {{ error or '' }} {{ form.get('difficulty', '') }}",
     "quiz.html": "{{ study_set.title }} {{ study_set.notice or '' }}"
     "{% for q in questions %}[{{ q['number'] }}|{{ q['stem'] }}|{{ q['options'][q['answer_index']] }}]{% endfor %}",
@@ -242,7 +248,7 @@ def test_database_url_rewrite(monkeypatch):
 def test_options_are_shuffled_and_answer_tracked():
     positions = set()
     for _ in range(200):
-        result, length_cue = generator.validate_question(question(1), "masters")
+        result, length_cue = generator.validate_question(question(1), "medium")
         assert result["options"][result["answer_index"]].startswith("Right mechanism")
         assert result["option_rationales"][result["answer_index"]] == "Follows from margins."
         assert len(set(result["options"])) == 4 and not length_cue
@@ -262,25 +268,25 @@ def test_options_are_shuffled_and_answer_tracked():
     {"explanation": "Option B is right because of margins."},
 ])
 def test_bad_questions_are_dropped(changes):
-    assert generator.validate_question(question(1, **changes), "masters") is None
+    assert generator.validate_question(question(1, **changes), "medium") is None
 
 
 def test_source_references_are_rejected_but_subject_wording_is_not():
     bad = "In the lecture, which mechanism was said to dominate the market outcome here?"
-    assert generator.validate_question(question(1, stem=bad), "masters") is None
+    assert generator.validate_question(question(1, stem=bad), "medium") is None
     fine = "A beam cracks where stress in the material concentrates. Which mechanism explains it?"
-    assert generator.validate_question(question(1, stem=fine), "masters") is not None
+    assert generator.validate_question(question(1, stem=fine), "medium") is not None
 
 
 def test_length_cue_is_flagged():
     long = {"text": "Right, because " + "of many carefully qualified conditions " * 4, "rationale": "r"}
-    assert generator.validate_question(question(1, correct_option=long), "phd")[1] is True
+    assert generator.validate_question(question(1, correct_option=long), "hard")[1] is True
 
 
 def test_prompt_levels_differ():
-    masters, phd = generator.quiz_prompt(5, "masters"), generator.quiz_prompt(5, "phd")
+    masters, phd = generator.quiz_prompt(5, "medium"), generator.quiz_prompt(5, "hard")
     assert "boundary condition" in phd and "boundary condition" not in masters
-    levels = generator.quiz_schema("phd")["properties"]["questions"]["items"]["properties"]
+    levels = generator.quiz_schema("hard")["properties"]["questions"]["items"]["properties"]
     assert "apply" not in levels["cognitive_level"]["enum"]
 
 
@@ -364,15 +370,15 @@ def test_model_fallback(client, monkeypatch, status):
 
 def test_quota_timeout_and_network_errors(client, monkeypatch):
     calls = mock_api(monkeypatch, FakeResponse(429))
-    response = post_text(client, difficulty="phd")
-    assert response.status_code == 429 and b"quota" in response.data and b"phd" in response.data
+    response = post_text(client, difficulty="hard")
+    assert response.status_code == 429 and b"quota" in response.data and b"hard" in response.data
     assert len(calls) == 3
     mock_api(monkeypatch, requests.Timeout())
     assert b"too long" in post_text(client).data
     mock_api(monkeypatch, requests.ConnectionError())
     assert post_text(client).status_code == 502
     with app.app_context():
-        assert not db.session.execute(db.select(StudySet).filter_by(difficulty="phd")).all()
+        assert not db.session.execute(db.select(StudySet).filter_by(difficulty="hard")).all()
 
 
 def test_rate_limit(client, monkeypatch):
@@ -382,7 +388,7 @@ def test_rate_limit(client, monkeypatch):
 
 
 @pytest.mark.parametrize("data", [
-    {"num_questions": "7"}, {"difficulty": "easy"}, {"mode": "x"}, {"text": ""}, {"text": "too short"},
+    {"num_questions": "7"}, {"difficulty": "phd"}, {"mode": "x"}, {"text": ""}, {"text": "too short"},
 ])
 def test_invalid_input(client, data):
     assert post_text(client, **data).status_code == 400
@@ -494,7 +500,9 @@ def test_logs_never_contain_content_or_key(client, monkeypatch, caplog):
 
 
 def signup(client, **data):
-    fields = {"name": "Ama", "email": next(_emails), "password": "long enough", **data}
+    fields = {"name": "Ama", "email": next(_emails), "password": "long enough",
+              "study_level": "phd", "accept_terms": "1", **data}
+    fields.setdefault("password_confirm", fields["password"])
     return client.post("/signup/", data=fields)
 
 
@@ -649,7 +657,7 @@ def test_library_and_delete(client, monkeypatch):
 
 def test_ownerless_sets_stay_viewable_but_cannot_be_deleted(client, anon):
     with app.app_context():
-        study_set = StudySet(title="Old", difficulty="masters")
+        study_set = StudySet(title="Old", difficulty="medium")
         study_set.questions = [Question(number=1, data={"stem": "s", "options": list("abcd"), "answer_index": 0})]
         db.session.add(study_set)
         db.session.commit()
@@ -863,7 +871,7 @@ def test_real_templates_render_and_post_forms_carry_a_token(client, anon, monkey
     app.jinja_env.cache.clear()
     pages = ["/", "/about/", "/features/", "/how-it-works/", "/use-cases/", "/faq/", "/help/",
              "/privacy/", "/terms/", "/contact/", "/contact/?sent=1", "/creator/", "/signup/",
-             "/login/", "/upload/", "/library/", "/nope"]
+             "/login/", "/upload/", "/library/", "/account/", "/nope"]
     pages += [f"/set/{token}/{view}/" for view in ("quiz", "flashcards", "lesson")]
     try:
         mock_api(monkeypatch, FakeResponse(data=LESSON))
@@ -881,3 +889,204 @@ def test_real_templates_render_and_post_forms_carry_a_token(client, anon, monkey
             client.post(f"/set/{token}/lesson/")
     finally:
         app.jinja_env.cache.clear()
+
+
+# ------------------------------------------------------------ Google and Apple
+
+
+def google_on(monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "client-1")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret-1")
+
+
+def id_token(**claims):
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"header.{body}.signature"
+
+
+def google_round_trip(client, monkeypatch, email, sub="g-1", query="", **changes):
+    """Start the flow, then answer the token exchange with an ID token."""
+    start = client.get("/auth/google/" + query)
+    assert start.status_code == 302
+    sent = parse_qs(urlsplit(start.headers["Location"]).query)
+    claims = {"iss": "https://accounts.google.com", "aud": "client-1", "exp": time.time() + 60,
+              "nonce": sent["nonce"][0], "sub": sub, "email": email, "email_verified": True,
+              "name": "Ada Lovelace", **changes}
+
+    class Reply:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id_token": id_token(**claims)}
+
+    monkeypatch.setattr(oauth.requests, "post", lambda *a, **k: Reply())
+    return client.get(f"/auth/google/callback?code=abc&state={sent['state'][0]}")
+
+
+def test_social_buttons_are_hidden_until_configured(anon, monkeypatch):
+    for name in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    assert anon.get("/auth/google/").status_code == 404
+    google_on(monkeypatch)
+    assert anon.get("/auth/google/").status_code == 302
+    assert oauth.configured() == ["google"]
+
+
+def test_google_sign_in_creates_and_reuses_an_account(anon, monkeypatch):
+    google_on(monkeypatch)
+    reply = google_round_trip(anon, monkeypatch, "ada@example.com", query="?next=/upload/")
+    assert reply.status_code == 303 and reply.headers["Location"].endswith("/upload/")
+    assert google_round_trip(app.test_client(), monkeypatch, "ada@example.com").status_code == 303
+    with app.app_context():
+        users = db.session.execute(db.select(User).filter_by(email="ada@example.com")).scalars().all()
+        assert len(users) == 1 and users[0].oauth_sub == "g-1"
+        assert not accounts.password_matches(users[0], "!")
+
+
+@pytest.mark.parametrize("changes", [
+    {"aud": "someone-else"}, {"iss": "https://evil.example"}, {"exp": 1},
+    {"nonce": "wrong"}, {"email_verified": False},
+])
+def test_google_rejects_bad_id_tokens(anon, monkeypatch, changes):
+    google_on(monkeypatch)
+    reply = google_round_trip(anon, monkeypatch, "bad@example.com", sub="g-bad", **changes)
+    assert reply.status_code == 400
+    with app.app_context():
+        assert not db.session.execute(db.select(User.id).filter_by(email="bad@example.com")).first()
+
+
+def test_google_callback_needs_matching_state(anon, monkeypatch):
+    google_on(monkeypatch)
+    anon.get("/auth/google/")
+    assert anon.get("/auth/google/callback?code=abc&state=forged").status_code == 400
+    assert app.test_client().get("/auth/google/callback?code=abc&state=x").status_code == 400
+
+
+def test_google_cannot_take_over_a_password_account_until_password_is_shown(monkeypatch):
+    google_on(monkeypatch)
+    existing = signed_in_client()
+    browser = app.test_client()
+    reply = google_round_trip(browser, monkeypatch, existing.email, sub="g-link")
+    assert reply.status_code == 400 and b"Log in with your password once" in reply.data
+    assert browser.get("/library/").status_code == 302
+    login = browser.post("/login/", data={"email": existing.email, "password": "correct horse"})
+    assert login.status_code == 303
+    assert google_round_trip(app.test_client(), monkeypatch, existing.email, sub="g-link").status_code == 303
+
+
+def test_apple_client_secret_is_signed_with_the_key(monkeypatch):
+    pytest.importorskip("cryptography")  # installed on Linux only
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+    for name, value in (("APPLE_CLIENT_ID", "com.example.web"), ("APPLE_TEAM_ID", "TEAM"),
+                        ("APPLE_KEY_ID", "KEY"), ("APPLE_PRIVATE_KEY", pem.replace("\n", "\\n"))):
+        monkeypatch.setenv(name, value)
+    head, body, signature = oauth.apple_client_secret().split(".")
+    raw = base64.urlsafe_b64decode(signature + "==")
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    key.public_key().verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
+
+
+# ------------------------------------------------------------ profile and account
+
+
+@pytest.mark.parametrize("data", [
+    {"password_confirm": "different one"}, {"study_level": ""}, {"study_level": "wizard"}, {"accept_terms": ""},
+])
+def test_signup_needs_the_new_fields(anon, data):
+    assert signup(anon, **data).status_code == 400
+
+
+def test_signup_saves_profile(anon):
+    assert signup(anon, email="profile@example.com", institution="KNUST", country="Ghana").status_code == 303
+    with app.app_context():
+        user = db.session.execute(db.select(User).filter_by(email="profile@example.com")).scalar_one()
+        assert (user.study_level, user.institution, user.country) == ("phd", "KNUST", "Ghana")
+    assert b"KNUST" in anon.get("/account/").data
+
+
+def test_account_needs_login(anon):
+    assert anon.get("/account/").status_code == 302
+
+
+def test_change_password_needs_the_current_one():
+    client = signed_in_client()
+    new = {"action": "password", "password": "another secret", "password_confirm": "another secret"}
+    assert client.post("/account/", data={**new, "current_password": "wrong one"}).status_code == 401
+    assert client.post("/account/", data={**new, "current_password": "correct horse"}).status_code == 303
+    login = app.test_client().post("/login/", data={"email": client.email, "password": "another secret"})
+    assert login.status_code == 303
+
+
+def test_delete_account_removes_only_that_users_sets():
+    leaving, staying = signed_in_client(), signed_in_client()
+    with app.app_context():
+        for who in (leaving, staying):
+            study_set = StudySet(title="t", difficulty="phd", user_id=who.user_id)
+            study_set.questions = [Question(number=1, data={"stem": "s"})]
+            db.session.add(study_set)
+        db.session.commit()
+    delete = {"action": "delete"}
+    assert leaving.post("/account/", data={**delete, "current_password": "nope nope"}).status_code == 401
+    assert leaving.post("/account/", data={**delete, "current_password": "correct horse"}).status_code == 303
+    with app.app_context():
+        owners = db.session.execute(db.select(StudySet.user_id)).scalars().all()
+        assert leaving.user_id not in owners and staying.user_id in owners
+        assert db.session.get(User, leaving.user_id) is None
+
+
+def test_footer_year_follows_the_clock(monkeypatch):
+    class NewYear(app_module.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2031, 1, 1, tzinfo=tz)
+
+    monkeypatch.setattr(app_module, "datetime", NewYear)
+    with app.test_request_context():
+        assert app_module.copyright_year() == {"current_year": 2031}
+
+
+# ------------------------------------------------------------ levels and bot check
+
+
+def test_three_levels_and_old_sets_still_work():
+    assert generator.CHOICES == ("easy", "medium", "hard")
+    for level in generator.CHOICES:
+        assert generator.quiz_prompt(5, level)
+    assert generator.LEVELS["phd"] is generator.LEVELS["hard"]
+    assert generator.LEVELS["masters"] is generator.LEVELS["medium"]
+
+
+def turnstile_on(monkeypatch, success):
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", "site")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secret")
+
+    class Reply:
+        def json(self):
+            return {"success": success}
+
+    monkeypatch.setattr(turnstile.requests, "post", lambda *a, **k: Reply())
+
+
+def test_bot_check_blocks_and_allows_signup(anon, monkeypatch):
+    turnstile_on(monkeypatch, False)
+    assert signup(anon, **{"cf-turnstile-response": "t"}).status_code == 400
+    turnstile_on(monkeypatch, True)
+    assert signup(anon).status_code == 400  # no token at all
+    assert signup(anon, **{"cf-turnstile-response": "t"}).status_code == 303
+
+
+def test_bot_check_covers_login_contact_and_upload(anon, client, monkeypatch):
+    turnstile_on(monkeypatch, False)
+    login = {"email": "a@example.com", "password": "whatever1", "cf-turnstile-response": "t"}
+    assert anon.post("/login/", data=login).status_code == 400
+    message = {"name": "A", "email": "a@example.com", "topic": "general",
+               "message": "A long enough message.", "cf-turnstile-response": "t"}
+    assert anon.post("/contact/", data=message).status_code == 400
+    assert post_text(client, **{"cf-turnstile-response": "t"}).status_code == 400

@@ -12,7 +12,19 @@ _rng = random.SystemRandom()
 # --------------------------------------------------------------------------- levels
 
 LEVELS = {
-    "masters": {
+    "easy": {
+        "name": "undergraduate end-of-module examination",
+        "cognitive": ["understand", "apply"],
+        "questions": """LEVEL: Easy. Test sound understanding, not memory.
+Each question asks the candidate to do one of these:
+- recognise an idea at work in a short, concrete, unfamiliar example;
+- explain why something happens, in terms of one core idea;
+- apply one concept or method directly to a simple new case.
+One clear idea is enough to answer. Keep stems short and the language plain. Distractors are the common beginner confusions.""",
+        "cards": "Easy level: the card checks core ideas; the question asks what something means, why it matters or how it applies, and the answer is short and plain.",
+        "lesson": "Write for a student meeting the topic for the first time: plain language, define terms, and give one example for each idea.",
+    },
+    "medium": {
         "name": "taught master's degree",
         "cognitive": ["apply", "analyse", "evaluate", "synthesise"],
         "questions": """LEVEL: MASTER'S.
@@ -21,23 +33,27 @@ Each question tests competent, independent USE of the field's ideas in a situati
 - diagnose why something happened, or what is wrong with a proposed design, argument or analysis;
 - choose between competing methods or explanations using criteria found in the material.
 A candidate must combine at least TWO distinct ideas from the material to answer. The right answer follows from correct, careful use of established principles. Distractors are what a candidate gets by applying a plausible but wrong principle, or the right principle wrongly.""",
-        "cards": "Master's level: the card asks the learner to explain mechanisms, justify method choices, compare alternatives and apply ideas to cases.",
-        "lesson": "Write for a master's student: explain mechanisms and reasons, compare alternatives, and show how to apply each idea to a case.",
+        "cards": "Medium level: the card asks the learner to explain mechanisms, justify method choices, compare alternatives and apply ideas to cases.",
+        "lesson": "Write for an advanced student: explain mechanisms and reasons, compare alternatives, and show how to apply each idea to a case.",
     },
-    "phd": {
-        "name": "PhD qualifying / comprehensive examination",
+    "hard": {
+        "name": "doctoral-standard comprehensive examination",
         "cognitive": ["analyse", "evaluate", "synthesise"],
-        "questions": """LEVEL: PhD. This is harder than a master's paper in a specific way: knowing how to apply the standard rule is NOT enough, because the question turns on where the rule stops holding.
+        "questions": """LEVEL: Hard. This is harder than a medium paper in a specific way: knowing how to apply the standard rule is NOT enough, because the question turns on where the rule stops holding.
 Every question must do at least one of the following:
 - hinge on a boundary condition or hidden assumption, so that the textbook answer is WRONG in this scenario (and appears as a distractor);
 - adjudicate between two or more defensible interpretations of the same evidence, naming what would discriminate between them;
 - critique a research design or line of reasoning: identify the most serious threat to its conclusion, or the evidence that would falsify it;
 - synthesise ideas from distant parts of the material to derive a consequence that no single part states.
-A candidate must combine at least THREE distinct ideas or conditions. Every distractor must be an answer a strong master's graduate could defend, and it fails only for a subtle, specific reason.""",
-        "cards": "PhD level: the card probes assumptions, boundary conditions, competing interpretations, methodological limits and links between distant ideas; the back says when the idea fails and why.",
-        "lesson": "Write for a doctoral candidate: state the assumptions behind each idea, where it breaks down, the tensions between ideas, and open questions the material raises.",
+A candidate must combine at least THREE distinct ideas or conditions. Every distractor must be an answer a strong graduate could defend, and it fails only for a subtle, specific reason.""",
+        "cards": "Hard level: the card probes assumptions, boundary conditions, competing interpretations, methodological limits and links between distant ideas; the back says when the idea fails and why.",
+        "lesson": "Write for an expert reader: state the assumptions behind each idea, where it breaks down, the tensions between ideas, and open questions the material raises.",
     },
 }
+
+# The levels offered on the form. Sets made before the rename keep their old value.
+CHOICES = ("easy", "medium", "hard")
+LEVELS["masters"], LEVELS["phd"] = LEVELS["medium"], LEVELS["hard"]
 
 # --------------------------------------------------------------------------- prompts
 

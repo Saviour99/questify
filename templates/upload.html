@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Make a study set | Questify{% endblock %}
+{% block head %}{% include "_turnstile_js.html" %}{% endblock %}
 {% block content %}
 {% set f = form|default({}, true) %}
 {% set error = error|default(none) %}
@@ -7,7 +8,7 @@
 {% set mode = f.get('mode') or 'both' %}
 {% set nq = (f.get('num_questions') or 10)|string %}
 {% set nc = (f.get('num_cards') or 20)|string %}
-{% set level = f.get('difficulty') or 'masters' %}
+{% set level = f.get('difficulty') or 'medium' %}
 <div class="wrap upload-layout">
   <div>
   <h1>Make a study set</h1>
@@ -52,9 +53,11 @@
     <fieldset>
       <legend>Level</legend>
       <div class="choices">
-        <label class="choice"><input type="radio" name="difficulty" value="masters"{% if level != 'phd' %} checked{% endif %}><span>Master's</span></label>
-        <label class="choice"><input type="radio" name="difficulty" value="phd"{% if level == 'phd' %} checked{% endif %}><span>PhD</span></label>
+        {% for value, label in [('easy', 'Easy'), ('medium', 'Medium'), ('hard', 'Hard')] %}
+        <label class="choice"><input type="radio" name="difficulty" value="{{ value }}" aria-describedby="level-help"{% if level == value %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
       </div>
+      <p class="small soft level-help" id="level-help">Easy: core understanding and direct application. Medium: applying, analysing and combining ideas. Hard: evaluation, synthesis and boundary cases.</p>
     </fieldset>
 
     <div class="pair">
@@ -78,6 +81,7 @@
       <p class="small soft" aria-hidden="true">Time so far: <span data-elapsed>0</span> s</p>
     </div>
 
+      {% include "_turnstile.html" %}
     <div class="actions"><button class="btn btn-big" type="submit" data-submit>Generate study set</button></div>
   </form>
   </div>
