@@ -2,7 +2,9 @@
 import csv
 import io
 import itertools
+import base64
 import json
+import time
 import os
 import re
 import sqlite3
@@ -13,6 +15,7 @@ import tempfile
 from urllib.parse import unquote
 
 import pytest
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
@@ -41,7 +44,8 @@ import accounts  # noqa: E402
 import app as app_module  # noqa: E402
 import exporters  # noqa: E402
 import extraction  # noqa: E402
-import gemini  # noqa: E402
+import gemini
+import oauth  # noqa: E402
 import generator  # noqa: E402
 import mailer  # noqa: E402
 from models import ContactMessage, Lesson, Question, StudySet, User, db  # noqa: E402
@@ -881,3 +885,105 @@ def test_real_templates_render_and_post_forms_carry_a_token(client, anon, monkey
             client.post(f"/set/{token}/lesson/")
     finally:
         app.jinja_env.cache.clear()
+
+
+# ------------------------------------------------------------ Google and Apple
+
+
+def google_on(monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "client-1")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret-1")
+
+
+def id_token(**claims):
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"header.{body}.signature"
+
+
+def google_round_trip(client, monkeypatch, email, sub="g-1", query="", **changes):
+    """Start the flow, then answer the token exchange with an ID token."""
+    start = client.get("/auth/google/" + query)
+    assert start.status_code == 302
+    sent = parse_qs(urlsplit(start.headers["Location"]).query)
+    claims = {"iss": "https://accounts.google.com", "aud": "client-1", "exp": time.time() + 60,
+              "nonce": sent["nonce"][0], "sub": sub, "email": email, "email_verified": True,
+              "name": "Ada Lovelace", **changes}
+
+    class Reply:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id_token": id_token(**claims)}
+
+    monkeypatch.setattr(oauth.requests, "post", lambda *a, **k: Reply())
+    return client.get(f"/auth/google/callback?code=abc&state={sent['state'][0]}")
+
+
+def test_social_buttons_are_hidden_until_configured(anon, monkeypatch):
+    for name in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    assert anon.get("/auth/google/").status_code == 404
+    google_on(monkeypatch)
+    assert anon.get("/auth/google/").status_code == 302
+    assert oauth.configured() == ["google"]
+
+
+def test_google_sign_in_creates_and_reuses_an_account(anon, monkeypatch):
+    google_on(monkeypatch)
+    reply = google_round_trip(anon, monkeypatch, "ada@example.com", query="?next=/upload/")
+    assert reply.status_code == 303 and reply.headers["Location"].endswith("/upload/")
+    assert google_round_trip(app.test_client(), monkeypatch, "ada@example.com").status_code == 303
+    with app.app_context():
+        users = db.session.execute(db.select(User).filter_by(email="ada@example.com")).scalars().all()
+        assert len(users) == 1 and users[0].oauth_sub == "g-1"
+        assert not accounts.password_matches(users[0], "!")
+
+
+@pytest.mark.parametrize("changes", [
+    {"aud": "someone-else"}, {"iss": "https://evil.example"}, {"exp": 1},
+    {"nonce": "wrong"}, {"email_verified": False},
+])
+def test_google_rejects_bad_id_tokens(anon, monkeypatch, changes):
+    google_on(monkeypatch)
+    reply = google_round_trip(anon, monkeypatch, "bad@example.com", sub="g-bad", **changes)
+    assert reply.status_code == 400
+    with app.app_context():
+        assert not db.session.execute(db.select(User.id).filter_by(email="bad@example.com")).first()
+
+
+def test_google_callback_needs_matching_state(anon, monkeypatch):
+    google_on(monkeypatch)
+    anon.get("/auth/google/")
+    assert anon.get("/auth/google/callback?code=abc&state=forged").status_code == 400
+    assert app.test_client().get("/auth/google/callback?code=abc&state=x").status_code == 400
+
+
+def test_google_cannot_take_over_a_password_account_until_password_is_shown(monkeypatch):
+    google_on(monkeypatch)
+    existing = signed_in_client()
+    browser = app.test_client()
+    reply = google_round_trip(browser, monkeypatch, existing.email, sub="g-link")
+    assert reply.status_code == 400 and b"Log in with your password once" in reply.data
+    assert browser.get("/library/").status_code == 302
+    login = browser.post("/login/", data={"email": existing.email, "password": "correct horse"})
+    assert login.status_code == 303
+    assert google_round_trip(app.test_client(), monkeypatch, existing.email, sub="g-link").status_code == 303
+
+
+def test_apple_client_secret_is_signed_with_the_key(monkeypatch):
+    pytest.importorskip("cryptography")  # installed on Linux only
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+    for name, value in (("APPLE_CLIENT_ID", "com.example.web"), ("APPLE_TEAM_ID", "TEAM"),
+                        ("APPLE_KEY_ID", "KEY"), ("APPLE_PRIVATE_KEY", pem.replace("\n", "\\n"))):
+        monkeypatch.setenv(name, value)
+    head, body, signature = oauth.apple_client_secret().split(".")
+    raw = base64.urlsafe_b64decode(signature + "==")
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    key.public_key().verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))

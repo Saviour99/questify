@@ -58,6 +58,23 @@ flask --app app messages            # add --limit 200 to see more
 
 To read the messages of a hosted deployment, run the command on your machine with `DATABASE_URL` set to the hosted database. Set all five `SMTP_*` / `CONTACT_TO` variables to have each message emailed to you as well.
 
+## Sign in with Google or Apple
+
+Both buttons stay hidden until their variables are set.
+
+**Google (free).** In [Google Cloud Console](https://console.cloud.google.com/auth/clients), configure the consent screen, create an OAuth client of type *Web application*, and add these redirect URIs:
+
+- `https://YOUR-DOMAIN/auth/google/callback`
+- `http://127.0.0.1:8000/auth/google/callback` (local testing)
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+**Apple (paid).** Requires the Apple Developer Program. Create a Services ID with Sign in with Apple, set its return URL to `https://YOUR-DOMAIN/auth/apple/callback`, create a key, and set `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. Apple does not accept localhost.
+
+A provider sign-in never takes over an existing password account: the owner logs in with the password once to link them.
+
+After updating an existing hosted database, run `flask --app app db upgrade` against it before deploying.
+
 ## Run with Docker
 
 ```bash

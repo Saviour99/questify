@@ -1,6 +1,7 @@
 """Questify: postgraduate-level quizzes, flashcards and lessons from course material."""
 import logging
 import os
+import secrets
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
 
@@ -21,6 +22,7 @@ import extraction
 import gemini
 import generator
 import mailer
+import oauth
 from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db
 from ratelimit import RateLimiter
 
@@ -298,6 +300,101 @@ def sign_in(user, remember=False):
     login_user(user, remember=remember)
 
 
+# ---------------------------------------------------------------- Google and Apple sign-in
+
+# A password hash that no password can match, for accounts made through a provider.
+NO_PASSWORD = "!"
+
+
+@app.context_processor
+def social_sign_in():
+    return {"oauth_providers": oauth.configured()}
+
+
+def _redirect_uri(provider):
+    return url_for("oauth_callback", provider=provider, _external=True)
+
+
+def _login_failed(message, status=400):
+    return render_template("login.html", error=message, form={}, next=None), status
+
+
+@app.route("/auth/<provider>/")
+def oauth_start(provider):
+    if provider not in oauth.configured():
+        abort(404)
+    pending = {
+        "provider": provider,
+        "state": secrets.token_urlsafe(24),
+        "nonce": secrets.token_urlsafe(24),
+        "next": accounts.safe_next(request.args.get("next")),
+    }
+    session["oauth"] = pending
+    return redirect(
+        oauth.authorization_url(provider, _redirect_uri(provider), pending["state"], pending["nonce"])
+    )
+
+
+@app.route("/auth/<provider>/callback", methods=["GET", "POST"])
+@csrf.exempt  # Apple posts from its own site; the `state` check below covers forgery.
+def oauth_callback(provider):
+    if provider not in oauth.configured():
+        abort(404)
+    if request.method == "POST":
+        # A cross-site POST arrives without our SameSite=Lax cookie. Coming back
+        # with a GET lets the browser send it.
+        fields = {k: request.form[k] for k in ("code", "state", "error") if k in request.form}
+        return redirect(url_for("oauth_callback", provider=provider, **fields), code=303)
+
+    label = oauth.PROVIDERS[provider]["label"]
+    failed = f"{label} sign-in did not complete. Please try again."
+    pending = session.pop("oauth", None)
+    code, state = request.args.get("code"), request.args.get("state") or ""
+    if (
+        not pending
+        or pending["provider"] != provider
+        or not secrets.compare_digest(pending["state"].encode(), state.encode())
+        or not code
+    ):
+        return _login_failed(failed)
+    if not login_limiter.allow(client_address()):
+        return _login_failed("Too many attempts. Please wait a few minutes and try again.", 429)
+    try:
+        claims = oauth.fetch_claims(provider, code, _redirect_uri(provider), pending["nonce"])
+    except oauth.OAuthError as exc:
+        log.warning("%s sign-in failed: %s", label, exc)
+        return _login_failed(failed)
+
+    subject, email = str(claims["sub"]), str(claims["email"]).strip().lower()
+    user = db.session.execute(
+        db.select(User).filter_by(oauth_provider=provider, oauth_sub=subject)
+    ).scalar_one_or_none()
+    if user is None:
+        if not accounts.valid_email(email):
+            return _login_failed(failed)
+        user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
+        if user is not None and user.password_hash != NO_PASSWORD:
+            # Sign-up does not verify addresses, so whoever made this account may
+            # not own the email. Link only after they prove they know its password.
+            session["link"] = {"provider": provider, "sub": subject, "email": email}
+            return _login_failed(
+                f"You already have an account with this email. Log in with your password once "
+                f"to connect {label}."
+            )
+        if user is None:
+            name = accounts.clean_line(str(claims.get("name") or email.split("@")[0]))[:100]
+            user = User(name=name, email=email, password_hash=NO_PASSWORD,
+                        oauth_provider=provider, oauth_sub=subject)
+            db.session.add(user)
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                return _login_failed(failed)
+    sign_in(user)
+    return redirect(pending["next"] or url_for("library"), code=303)
+
+
 @app.route("/signup/", methods=["GET", "POST"])
 def signup():
     if current_user.is_authenticated:
@@ -354,6 +451,13 @@ def login():
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
     if not accounts.password_matches(user, password):
         return page("Wrong email or password.", 401, form)
+    link = session.get("link")
+    if link and link["email"] == user.email and not user.oauth_sub:
+        user.oauth_provider, user.oauth_sub = link["provider"], link["sub"]
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
     sign_in(user, remember=bool(request.form.get("remember")))
     return redirect(next_path or url_for("library"), code=303)
 

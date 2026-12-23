@@ -1,3 +1,5 @@
+# Only needed to sign in with Apple, which cannot run on localhost.
+cryptography>=42; sys_platform == "linux"
 Flask>=3.1,<4
 Flask-SQLAlchemy>=3.1,<4
 Flask-Migrate>=4.1,<5

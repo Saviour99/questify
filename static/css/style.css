@@ -402,3 +402,13 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
   .js .question .rationale, .js .question .explain { display: block !important; }
   body { background: #fff; }
 }
+
+/* Google and Apple sign-in */
+.social { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.social-btn { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 2.9rem; border-radius: 6px; font-weight: 600; text-decoration: none; border: 1px solid var(--rule); }
+.social-google { background: #fff; color: #1f1f1f; }
+.social-apple { background: #000; color: #fff; border-color: #000; }
+.social-btn:hover { filter: brightness(0.95); }
+.social-apple:hover { filter: brightness(1.4); }
+.social-or { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--ink-soft); }
+.social-or::before, .social-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }

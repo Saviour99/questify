@@ -10,6 +10,7 @@
     <h1>Log in</h1>
     {% if next_url %}<div class="note"><p>Log in to continue. Making study sets requires an account.</p></div>{% endif %}
     {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    {% include "_social.html" %}
     <form class="form sheet" method="post" action="{{ url_for('login', next=next_url or none) }}" data-once>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}

@@ -8,6 +8,7 @@
   <div>
     <h1>Create your account</h1>
     {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    {% include "_social.html" %}
     <form class="form sheet" method="post" action="{{ url_for('signup', next=next_url or none) }}" data-once>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
