@@ -27,7 +27,7 @@
   {% endif %}
   <header class="site-head">
     <div class="wrap">
-      <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
+      <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="36" height="36"><span>Questify</span></a>
       <button type="button" class="btn btn-quiet menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Main">
         {% set groups = [
@@ -78,7 +78,7 @@
   <footer class="site-foot">
     <div class="wrap foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="{{ url_for('home') }}"><span>Questify</span></a>
+        <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="36" height="36"><span>Questify</span></a>
         <p class="foot-line">Be examined on your own reading.</p>
         <p>Questions, flashcards and lessons, written from the material you choose.</p>
       </div>
