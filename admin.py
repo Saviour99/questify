@@ -10,7 +10,7 @@ import time
 from datetime import timedelta
 
 import click
-from flask import Blueprint, Response, abort, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, has_app_context, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -59,6 +59,16 @@ def signups_open():
 
 def generation_enabled():
     return settings()["generation_enabled"] == "1"
+
+
+def _saved_turnstile_keys():
+    if not has_app_context():
+        return "", ""
+    values = settings()
+    return values.get("turnstile_site_key", ""), values.get("turnstile_secret_key", "")
+
+
+turnstile.stored = _saved_turnstile_keys
 
 
 @bp.app_context_processor
@@ -371,13 +381,65 @@ def system():
         db.session.commit()
         _cache["values"] = None
         return redirect(url_for("admin.system", saved=1), code=303)
+    return _system_page()
+
+
+def _system_page(error=None, status=200, site_key=None):
+    saved_site, saved_secret = _saved_turnstile_keys()
     return render_template(
         "admin/system.html", status=_status(), values=settings(),
         saved=request.args.get("saved"), announcement_max=ANNOUNCEMENT_MAX,
-    )
+        turnstile_error=error, keys_saved=bool(saved_site and saved_secret),
+        keys_from_environment=turnstile.from_environment(),
+        entered_site_key=saved_site if site_key is None else site_key,  # the secret is never sent back
+    ), status
+
+
+def _forget_turnstile_keys():
+    db.session.execute(db.delete(Setting).where(Setting.key.in_(("turnstile_site_key", "turnstile_secret_key"))))
+    _cache["values"] = None
+
+
+@bp.route("/system/turnstile/", methods=["POST"])
+def turnstile_keys():
+    action = request.form.get("action")
+    if action == "remove":
+        _forget_turnstile_keys()
+        record("removed Turnstile keys")
+        db.session.commit()
+        return redirect(url_for("admin.system", saved=1), code=303)
+    if action != "save":
+        abort(400)
+
+    site = (request.form.get("site_key") or "").strip()
+    secret = (request.form.get("secret_key") or "").strip()
+    if not all(0 < len(k) <= 200 and k.isprintable() and " " not in k for k in (site, secret)):
+        return _system_page("Enter both the site key and the secret key.", 400, site)
+    if accounts.is_hosted() and turnstile.is_test_secret(secret):
+        return _system_page("Those are Cloudflare's test keys. They do not stop bots.", 400, site)
+    # Saving keys that do not work would lock everyone, admins included, out of logging in.
+    if not turnstile.verify(secret, request.form.get("cf-turnstile-response"), request.remote_addr):
+        return _system_page(
+            "Cloudflare did not accept those keys. Check that both belong to the same widget "
+            "and that this site's address is in the widget's hostnames.", 400, site)
+    db.session.merge(Setting(key="turnstile_site_key", value=site))
+    db.session.merge(Setting(key="turnstile_secret_key", value=secret))
+    record("saved Turnstile keys")  # never the values
+    db.session.commit()
+    _cache["values"] = None
+    return redirect(url_for("admin.system", saved=1), code=303)
 
 
 # ---------------------------------------------------------------------- command line
+
+
+@bp.cli.command("turnstile-off")
+def turnstile_off():
+    """Remove the saved Turnstile keys, if the check ever stops people logging in."""
+    _forget_turnstile_keys()
+    db.session.add(AdminAction(admin_email="command line", action="removed Turnstile keys", target=""))
+    db.session.commit()
+    click.echo("Saved Turnstile keys removed.")
 
 
 @bp.cli.command("make-admin")

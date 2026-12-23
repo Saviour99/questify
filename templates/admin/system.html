@@ -22,4 +22,36 @@
     <p class="small soft">Keys are set in the environment and are never shown here.</p>
   </section>
 </div>
+
+<section class="sheet keys-panel" id="turnstile">
+  <h2>Cloudflare Turnstile (bot check)</h2>
+  {% if turnstile_error %}<div class="alert" role="alert"><p>{{ turnstile_error }}</p></div>{% endif %}
+  {% if keys_from_environment %}
+  <p>The keys are set in this server's environment variables, which take priority over keys saved here.</p>
+  {% else %}
+  <p>Create a widget at <a href="https://dash.cloudflare.com/?to=/:account/turnstile" rel="noopener" target="_blank">dash.cloudflare.com &gt; Turnstile</a>, add this site's address (<code>{{ request.host.split(':')[0] }}</code>) to its hostnames, and paste the two keys here.</p>
+  <p class="small soft">{{ 'Keys are saved. To change them, enter both again.' if keys_saved else 'No keys are saved, so the check is off.' }}</p>
+  <form class="form" method="post" action="{{ url_for('admin.turnstile_keys') }}" data-turnstile-setup>
+    {{ ui.csrf() }}
+    <label class="field">Site key<input type="text" name="site_key" maxlength="200" required autocomplete="off" spellcheck="false" value="{{ entered_site_key }}"></label>
+    <label class="field">Secret key<input type="password" name="secret_key" maxlength="200" required autocomplete="off"></label>
+    <div class="bot" data-turnstile-box></div>
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" data-turnstile-test>1. Test the site key</button>
+      <button type="submit" class="btn" name="action" value="save" disabled data-turnstile-save>2. Save keys</button>
+    </div>
+    <p class="small soft" data-turnstile-note role="status"></p>
+    <noscript><p class="small">JavaScript is needed to test the keys.</p></noscript>
+  </form>
+  {% endif %}
+  {% if keys_saved %}
+  <details class="confirm"><summary>Remove saved keys</summary>
+    <form method="post" action="{{ url_for('admin.turnstile_keys') }}">{{ ui.csrf() }}
+      <p class="small">This turns the saved bot check off.</p>
+      <button class="btn btn-small btn-danger" name="action" value="remove">Remove keys</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
 {% endblock %}
+{% block head %}{% if not keys_from_environment %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>{% endif %}{% endblock %}

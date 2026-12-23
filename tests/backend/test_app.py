@@ -1195,3 +1195,21 @@ def test_site_switches(real_templates):
     finally:
         boss.post("/admin/system/", data={"signups_open": "1", "generation_enabled": "1"})
     assert app.test_client().get("/signup/").status_code == 200
+
+
+def test_turnstile_keys_are_saved_only_when_they_work(real_templates, monkeypatch):
+    boss = admin_client()
+    data = {"action": "save", "site_key": "site-abc", "secret_key": "secret-xyz", "cf-turnstile-response": "t"}
+    try:
+        monkeypatch.setattr(turnstile, "verify", lambda *args: False)
+        assert boss.post("/admin/system/turnstile/", data=data).status_code == 400
+        assert b"cf-turnstile" not in app.test_client().get("/login/").data
+
+        monkeypatch.setattr(turnstile, "verify", lambda secret, token, address: secret == "secret-xyz")
+        assert boss.post("/admin/system/turnstile/", data=data).status_code == 303
+        assert b'data-sitekey="site-abc"' in app.test_client().get("/login/").data
+        for path in ("/admin/system/", "/admin/activity/"):
+            assert b"secret-xyz" not in boss.get(path).data
+    finally:
+        assert app.test_cli_runner().invoke(args=["turnstile-off"]).exit_code == 0
+    assert b"cf-turnstile" not in app.test_client().get("/login/").data

@@ -83,6 +83,8 @@ The sign-up, log-in, contact and upload forms use [Cloudflare Turnstile](https:/
 
 At `/admin/`: totals and 14-day charts, users (search, suspend, temporary password, admin access, delete, CSV), study sets, contact messages, an activity log, and site controls (close sign-ups, pause generation, announcement). Admins do not see the content of study sets.
 
+**Bot check keys:** paste them in Admin → System (they are stored in the database), or set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, which take priority. If a key ever stops people logging in, run `flask --app app turnstile-off`.
+
 Admin access is given only from the command line, to an account that already exists:
 
 ```bash
