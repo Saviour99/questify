@@ -17,7 +17,6 @@
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       <label class="field">Email<input type="email" name="email" autocomplete="email" required value="{{ f.get('email', '') }}"></label>
       <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
-      <button type="button" class="linklike small js-only" data-reveal aria-pressed="false">Show password</button>
       <label class="tick"><input type="checkbox" name="remember" value="1"{% if f.get('remember') %} checked{% endif %}> Keep me logged in on this device</label>
       {% include "_turnstile.html" %}
       <button class="btn btn-big" type="submit">Log in</button>

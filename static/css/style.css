@@ -437,3 +437,9 @@ textarea { width: 100%; min-height: 12rem; padding: 0.9rem 1rem; border: 1.5px s
 .social-apple:hover { filter: brightness(1.4); }
 .social-or { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--ink-soft); }
 .social-or::before, .social-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+
+/* Show or hide inside the password box */
+.password-box { display: block; position: relative; }
+.field .password-box input { padding-right: 3rem; }
+.password-eye { position: absolute; top: 50%; right: 0.3rem; transform: translateY(-50%); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--ink-soft); cursor: pointer; }
+.password-eye:hover { color: var(--pen); background: var(--pen-wash); }

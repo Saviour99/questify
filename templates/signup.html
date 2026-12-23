@@ -18,7 +18,6 @@
       <label class="field">Password<input type="password" name="password" autocomplete="new-password" minlength="8" required aria-describedby="pw-help"></label>
       <p class="small soft" id="pw-help">At least 8 characters. Use one you do not use elsewhere.</p>
       <label class="field">Confirm password<input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
-      <button type="button" class="linklike small js-only" data-reveal aria-pressed="false">Show password</button>
       {% set p = f %}{% set level_required = true %}
       {% include "_profile.html" %}
       <label class="tick"><input type="checkbox" name="accept_terms" value="1" required{% if f.get('accept_terms') %} checked{% endif %}> <span>I agree to the <a href="{{ url_for('terms') }}">terms of use</a> and have read the <a href="{{ url_for('privacy') }}">privacy notice</a>.</span></label>

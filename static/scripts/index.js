@@ -71,15 +71,37 @@
     if (e.persisted && window.turnstile && $(".cf-turnstile")) window.turnstile.reset();
   });
 
-  /* Show or hide a password */
-  $$("[data-reveal]").forEach((button) => {
+  /* An eye button inside every password box. Added here, so it never shows without JavaScript. */
+  const icon = (paths) =>
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    paths + "</svg>";
+  const EYE = icon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+  const EYE_OFF = icon(
+    '<path d="M9.9 5.2A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/>' +
+    '<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>'
+  );
+  $$('input[type="password"]').forEach((field) => {
+    /* The button sits inside the same <label>, so pin the box's own name first. */
+    const label = field.closest("label");
+    if (label) field.setAttribute("aria-label", label.textContent.trim());
+    const box = document.createElement("span");
+    box.className = "password-box";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "password-eye";
+    const paint = () => {
+      const shown = field.type === "text";
+      button.innerHTML = shown ? EYE_OFF : EYE;
+      button.title = shown ? "Hide password" : "Show password";
+      button.setAttribute("aria-label", button.title);
+    };
     button.addEventListener("click", () => {
-      const field = $("input[name=password]", button.form);
-      const show = field.type === "password";
-      field.type = show ? "text" : "password";
-      button.setAttribute("aria-pressed", String(show));
-      button.textContent = show ? "Hide password" : "Show password";
+      field.type = field.type === "password" ? "text" : "password";
+      paint();
     });
+    field.before(box);
+    box.append(field, button);
+    paint();
   });
 
   /* Short forms: ignore a second submit */
