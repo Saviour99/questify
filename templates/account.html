@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Your account | Questify{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% set error = error|default(none) %}
+{% set saved = saved|default(none) %}
+<div class="wrap auth">
+  <div>
+    <h1>Your account</h1>
+    <p class="soft">{{ current_user.email }}</p>
+    {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+    {% if saved == 'profile' %}<div class="note" role="status"><p>Your details are saved.</p></div>{% endif %}
+    {% if saved == 'password' %}<div class="note" role="status"><p>Your password is changed.</p></div>{% endif %}
+
+    <h2>Your details</h2>
+    <form class="form sheet" method="post" action="{{ url_for('account') }}" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="profile">
+      <label class="field">Name<input type="text" name="name" autocomplete="name" maxlength="100" required value="{{ current_user.name }}"></label>
+      {% set p = {'study_level': current_user.study_level, 'institution': current_user.institution, 'field_of_study': current_user.field_of_study, 'country': current_user.country} %}
+      {% set level_required = false %}
+      {% include "_profile.html" %}
+      <button class="btn" type="submit">Save details</button>
+    </form>
+
+    <h2>{{ 'Change password' if has_password else 'Add a password' }}</h2>
+    <form class="form sheet" method="post" action="{{ url_for('account') }}" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="password">
+      {% if has_password %}<label class="field">Current password<input type="password" name="current_password" autocomplete="current-password" required></label>{% endif %}
+      <label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field">Confirm new password<input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn" type="submit">Save password</button>
+    </form>
+
+    <h2>Delete account</h2>
+    <form class="form sheet" method="post" action="{{ url_for('account') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="delete">
+      <p>This permanently deletes your account and every study set in your library.</p>
+      {% if has_password %}<label class="field">Your password<input type="password" name="current_password" autocomplete="current-password" required></label>
+      {% else %}<label class="field">Type your email to confirm<input type="email" name="confirm_email" required></label>{% endif %}
+      <label class="tick"><input type="checkbox" required> I understand this cannot be undone.</label>
+      <button class="btn btn-danger" type="submit">Delete my account</button>
+    </form>
+  </div>
+  <aside class="auth-aside">
+    <h2>Your study sets</h2>
+    <p><a href="{{ url_for('library') }}">Open my library</a></p>
+    <p><a href="{{ url_for('upload') }}">Make a new study set</a></p>
+  </aside>
+</div>
+{% endblock %}

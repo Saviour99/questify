@@ -1,0 +1,10 @@
+{# Level, institution, field and country, shared by sign-up and the account page. #}
+<label class="field">Level of study
+  <select name="study_level"{% if level_required %} required{% endif %}>
+    <option value="">Choose one</option>
+    {% for value, label in study_levels.items() %}<option value="{{ value }}"{% if p.get('study_level') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</label>
+<label class="field">Institution <span class="small soft">(optional)</span><input type="text" name="institution" autocomplete="organization" maxlength="150" value="{{ p.get('institution') or '' }}"></label>
+<label class="field">Field or programme <span class="small soft">(optional)</span><input type="text" name="field_of_study" maxlength="150" value="{{ p.get('field_of_study') or '' }}"></label>
+<label class="field">Country <span class="small soft">(optional)</span><input type="text" name="country" autocomplete="country-name" maxlength="80" value="{{ p.get('country') or '' }}"></label>

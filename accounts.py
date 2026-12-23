@@ -73,6 +73,33 @@ def valid_email(email):
     return len(email) <= 254 and email.isprintable() and bool(_EMAIL.fullmatch(email))
 
 
+STUDY_LEVELS = {
+    "undergraduate": "Undergraduate",
+    "masters": "Master's",
+    "phd": "PhD",
+    "lecturer": "Lecturer or researcher",
+    "other": "Other",
+}
+PROFILE_LIMITS = {"institution": 150, "field_of_study": 150, "country": 80}
+
+
+def read_profile(form):
+    """The optional and level fields shared by sign-up and the account page."""
+    profile = {key: clean_line(form.get(key))[:limit] for key, limit in PROFILE_LIMITS.items()}
+    profile["study_level"] = form.get("study_level") or ""
+    return profile
+
+
+def check_new_password(password, confirm):
+    if len(password) < PASSWORD_MIN:
+        return f"Use a password of at least {PASSWORD_MIN} characters."
+    if len(password) > PASSWORD_MAX:
+        return f"Use a password of at most {PASSWORD_MAX} characters."
+    if password != confirm:
+        return "The two passwords do not match."
+    return None
+
+
 def check_signup(name, email, password):
     if not name or len(name) > 100:
         return "Enter your name (up to 100 characters)."

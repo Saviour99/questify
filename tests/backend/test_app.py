@@ -59,6 +59,7 @@ TEMPLATES = {
     "about.html": "about",
     "contact.html": "contact",
     "creator.html": "creator",
+    "account.html": "{{ error or '' }} {{ current_user.institution or '' }}",
     "upload.html": "upload {{ max_upload_mb }} {{ error or '' }} {{ form.get('difficulty', '') }}",
     "quiz.html": "{{ study_set.title }} {{ study_set.notice or '' }}"
     "{% for q in questions %}[{{ q['number'] }}|{{ q['stem'] }}|{{ q['options'][q['answer_index']] }}]{% endfor %}",
@@ -498,7 +499,9 @@ def test_logs_never_contain_content_or_key(client, monkeypatch, caplog):
 
 
 def signup(client, **data):
-    fields = {"name": "Ama", "email": next(_emails), "password": "long enough", **data}
+    fields = {"name": "Ama", "email": next(_emails), "password": "long enough",
+              "study_level": "phd", "accept_terms": "1", **data}
+    fields.setdefault("password_confirm", fields["password"])
     return client.post("/signup/", data=fields)
 
 
@@ -867,7 +870,7 @@ def test_real_templates_render_and_post_forms_carry_a_token(client, anon, monkey
     app.jinja_env.cache.clear()
     pages = ["/", "/about/", "/features/", "/how-it-works/", "/use-cases/", "/faq/", "/help/",
              "/privacy/", "/terms/", "/contact/", "/contact/?sent=1", "/creator/", "/signup/",
-             "/login/", "/upload/", "/library/", "/nope"]
+             "/login/", "/upload/", "/library/", "/account/", "/nope"]
     pages += [f"/set/{token}/{view}/" for view in ("quiz", "flashcards", "lesson")]
     try:
         mock_api(monkeypatch, FakeResponse(data=LESSON))
@@ -987,3 +990,51 @@ def test_apple_client_secret_is_signed_with_the_key(monkeypatch):
     raw = base64.urlsafe_b64decode(signature + "==")
     der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
     key.public_key().verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
+
+
+# ------------------------------------------------------------ profile and account
+
+
+@pytest.mark.parametrize("data", [
+    {"password_confirm": "different one"}, {"study_level": ""}, {"study_level": "wizard"}, {"accept_terms": ""},
+])
+def test_signup_needs_the_new_fields(anon, data):
+    assert signup(anon, **data).status_code == 400
+
+
+def test_signup_saves_profile(anon):
+    assert signup(anon, email="profile@example.com", institution="KNUST", country="Ghana").status_code == 303
+    with app.app_context():
+        user = db.session.execute(db.select(User).filter_by(email="profile@example.com")).scalar_one()
+        assert (user.study_level, user.institution, user.country) == ("phd", "KNUST", "Ghana")
+    assert b"KNUST" in anon.get("/account/").data
+
+
+def test_account_needs_login(anon):
+    assert anon.get("/account/").status_code == 302
+
+
+def test_change_password_needs_the_current_one():
+    client = signed_in_client()
+    new = {"action": "password", "password": "another secret", "password_confirm": "another secret"}
+    assert client.post("/account/", data={**new, "current_password": "wrong one"}).status_code == 401
+    assert client.post("/account/", data={**new, "current_password": "correct horse"}).status_code == 303
+    login = app.test_client().post("/login/", data={"email": client.email, "password": "another secret"})
+    assert login.status_code == 303
+
+
+def test_delete_account_removes_only_that_users_sets():
+    leaving, staying = signed_in_client(), signed_in_client()
+    with app.app_context():
+        for who in (leaving, staying):
+            study_set = StudySet(title="t", difficulty="phd", user_id=who.user_id)
+            study_set.questions = [Question(number=1, data={"stem": "s"})]
+            db.session.add(study_set)
+        db.session.commit()
+    delete = {"action": "delete"}
+    assert leaving.post("/account/", data={**delete, "current_password": "nope nope"}).status_code == 401
+    assert leaving.post("/account/", data={**delete, "current_password": "correct horse"}).status_code == 303
+    with app.app_context():
+        owners = db.session.execute(db.select(StudySet.user_id)).scalars().all()
+        assert leaving.user_id not in owners and staying.user_id in owners
+        assert db.session.get(User, leaving.user_id) is None

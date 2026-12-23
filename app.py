@@ -409,8 +409,16 @@ def signup():
     name = accounts.clean_line(request.form.get("name"))
     email = (request.form.get("email") or "").strip().lower()
     password = request.form.get("password") or ""
-    form = {"name": name, "email": email}
+    profile = accounts.read_profile(request.form)
+    accepted = request.form.get("accept_terms")
+    form = {"name": name, "email": email, "accept_terms": accepted, **profile}
     error = accounts.check_signup(name, email, password)
+    if not error:
+        error = accounts.check_new_password(password, request.form.get("password_confirm") or "")
+    if not error and profile["study_level"] not in accounts.STUDY_LEVELS:
+        error = "Choose your level of study."
+    if not error and not accepted:
+        error = "Accept the terms of use to create an account."
     if error:
         return page(error, 400, form)
     if not signup_limiter.allow(client_address()):
@@ -419,7 +427,8 @@ def signup():
     taken = "An account with that email already exists. Log in instead."
     if db.session.execute(db.select(User.id).filter_by(email=email)).first():
         return page(taken, 400, form)
-    user = User(name=name, email=email, password_hash=accounts.hash_password(password))
+    user = User(name=name, email=email, password_hash=accounts.hash_password(password),
+                **{k: v or None for k, v in profile.items()})
     db.session.add(user)
     try:
         db.session.commit()
@@ -466,6 +475,74 @@ def login():
 def logout():
     session.clear()
     logout_user()
+    return redirect(url_for("home"), code=303)
+
+
+# ------------------------------------------------------------------------------ account
+
+
+@app.context_processor
+def study_levels():
+    return {"study_levels": accounts.STUDY_LEVELS}
+
+
+def _account_page(error=None, status=200):
+    return render_template(
+        "account.html",
+        error=error,
+        saved=request.args.get("saved"),
+        has_password=current_user.password_hash != NO_PASSWORD,
+    ), status
+
+
+@app.route("/account/", methods=["GET", "POST"])
+@login_required
+def account():
+    if request.method == "GET":
+        return _account_page()
+    action = request.form.get("action")
+    has_password = current_user.password_hash != NO_PASSWORD
+
+    if action == "profile":
+        name = accounts.clean_line(request.form.get("name"))
+        profile = accounts.read_profile(request.form)
+        if not name or len(name) > 100:
+            return _account_page("Enter your name (up to 100 characters).", 400)
+        if profile["study_level"] and profile["study_level"] not in accounts.STUDY_LEVELS:
+            return _account_page("Choose a level from the list.", 400)
+        current_user.name = name
+        for key, value in profile.items():
+            setattr(current_user, key, value or None)
+        db.session.commit()
+        return redirect(url_for("account", saved="profile"), code=303)
+
+    if action not in ("password", "delete"):
+        abort(400)
+    if not login_limiter.allow(client_address()):
+        return _account_page("Too many attempts. Please wait a few minutes and try again.", 429)
+    if has_password and not accounts.password_matches(current_user, request.form.get("current_password") or ""):
+        return _account_page("Your current password is not right.", 401)
+
+    if action == "password":
+        password = request.form.get("password") or ""
+        error = accounts.check_new_password(password, request.form.get("password_confirm") or "")
+        if error:
+            return _account_page(error, 400)
+        current_user.password_hash = accounts.hash_password(password)
+        db.session.commit()
+        return redirect(url_for("account", saved="password"), code=303)
+
+    # Delete. Accounts without a password confirm by typing their email instead.
+    if not has_password and (request.form.get("confirm_email") or "").strip().lower() != current_user.email:
+        return _account_page("Type your email address exactly to confirm.", 400)
+    user = db.session.get(User, current_user.id)
+    # Removed one by one so that questions and cards go too, on every database.
+    for study_set in db.session.execute(db.select(StudySet).filter_by(user_id=user.id)).scalars():
+        db.session.delete(study_set)
+    session.clear()
+    logout_user()
+    db.session.delete(user)
+    db.session.commit()
     return redirect(url_for("home"), code=303)
 
 
