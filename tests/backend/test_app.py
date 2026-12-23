@@ -221,6 +221,12 @@ def test_pages_and_redirects(client):
     assert client.get("/healthz").data == b"ok"
 
 
+def test_favicon_is_served_at_the_root(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.data[:4] == b"\x00\x00\x01\x00"
+
+
 def test_unknown_pages_use_error_template(client):
     assert client.get("/nope").data.startswith(b"error 404")
     response = client.get("/set/does-not-exist/quiz/")

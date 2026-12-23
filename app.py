@@ -289,6 +289,12 @@ def mcqs():
     return redirect(url_for("upload"))
 
 
+@app.route("/favicon.ico")
+def favicon():
+    # Browsers ask for this path even when the page names another icon.
+    return app.send_static_file("images/favicon.ico")
+
+
 @app.route("/healthz")
 def healthz():
     return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
