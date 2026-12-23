@@ -1,11 +1,11 @@
 {% extends "admin/_layout.html" %}
 {% import "admin/_parts.html" as ui with context %}
-{% block heading_plain %}System{% endblock %}
+{% block heading_plain %}Settings{% endblock %}
 {% block admin %}
-<h1>System</h1>
+{% call ui.header('Settings', 'Site controls and the services behind the site.') %}{% endcall %}
 {% if saved %}<div class="success" role="status"><p>Settings saved.</p></div>{% endif %}
 <div class="panels">
-  <form class="form sheet" method="post">
+  <form class="form card-panel" method="post">
     <h2>Site controls</h2>
     {{ ui.csrf() }}
     <label class="tick"><input type="checkbox" name="signups_open" value="1"{% if values.signups_open == '1' %} checked{% endif %}> Accept new accounts</label>
@@ -14,7 +14,7 @@
     <p class="small soft">Changes can take up to half a minute to reach every page.</p>
     <button class="btn" type="submit">Save settings</button>
   </form>
-  <section class="sheet">
+  <section class="card-panel">
     <h2>Services</h2>
     <ul class="plain">
       {% for name, state, ok in status %}<li><span>{{ name }}</span><span class="tag{% if not ok %} tag-off{% endif %}">{{ state }}</span></li>{% endfor %}
@@ -23,7 +23,7 @@
   </section>
 </div>
 
-<section class="sheet keys-panel" id="turnstile">
+<section class="card-panel keys-panel" id="turnstile">
   <h2>Cloudflare Turnstile (bot check)</h2>
   {% if turnstile_error %}<div class="alert" role="alert"><p>{{ turnstile_error }}</p></div>{% endif %}
   {% if keys_from_environment %}
@@ -45,12 +45,7 @@
   </form>
   {% endif %}
   {% if keys_saved %}
-  <details class="confirm"><summary>Remove saved keys</summary>
-    <form method="post" action="{{ url_for('admin.turnstile_keys') }}">{{ ui.csrf() }}
-      <p class="small">This turns the saved bot check off.</p>
-      <button class="btn btn-small btn-danger" name="action" value="remove">Remove keys</button>
-    </form>
-  </details>
+  <form class="js-only" method="post" action="{{ url_for('admin.turnstile_keys') }}" data-confirm="Remove the saved keys and turn the bot check off?">{{ ui.csrf() }}<input type="hidden" name="action" value="remove"><button class="btn btn-quiet btn-small">Remove saved keys</button></form>
   {% endif %}
 </section>
 {% endblock %}
