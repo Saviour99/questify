@@ -114,6 +114,7 @@ html:not(.js) .site-nav, html:not(.js) .nav { flex-wrap: wrap; }
   html.has-cookie { scroll-padding-bottom: 8rem; }
   html.has-cookie body { padding-bottom: 7rem; background-color: var(--paper); }
 }
+.bot { min-width: 0; }
 .bot-wait { color: var(--bad); margin: 0.4rem 0 0; }
 .level-help { margin: 0.6rem 0 0; }
 

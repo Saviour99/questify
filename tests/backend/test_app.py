@@ -29,7 +29,7 @@ os.environ["SECRET_KEY"] = "test-secret"
 # Empty rather than removed, so load_dotenv cannot fill them from a developer's .env.
 for _name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "CONTACT_TO",
               "RAILWAY_ENVIRONMENT", "RENDER", "VERCEL", "FLY_APP_NAME", "DYNO", "K_SERVICE",
-              "TRUSTED_PROXY_HOPS"):
+              "TRUSTED_PROXY_HOPS", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"):
     os.environ[_name] = ""
 
 import requests  # noqa: E402
@@ -219,6 +219,15 @@ def test_pages_and_redirects(client):
     assert client.get("/admin/").headers["Location"] == "/creator/"
     assert client.get("/mcqs/").headers["Location"] == "/upload/"
     assert client.get("/healthz").data == b"ok"
+
+
+def test_turnstile_test_keys_are_refused_on_a_live_server(monkeypatch):
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", "1x00000000000000000000AA")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "1x0000000000000000000000000000000AA")
+    import turnstile
+    assert turnstile.site_key() == "1x00000000000000000000AA"
+    monkeypatch.setenv("VERCEL", "1")
+    assert turnstile.site_key() == ""
 
 
 def test_favicon_is_served_at_the_root(client):
