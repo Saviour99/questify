@@ -58,6 +58,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="account-link">Log out</button>
           </form>
+          {% if current_user.is_admin %}<a class="account-link" href="{{ url_for('admin.overview') }}"{% if request.blueprint == 'admin' %} aria-current="page"{% endif %}>Admin</a>{% endif %}
           <a class="btn btn-small" href="{{ url_for('upload') }}">New study set</a>
           {% else %}
           <a class="account-link" href="{{ url_for('login') }}"{% if request.endpoint == 'login' %} aria-current="page"{% endif %}>Log in</a>
@@ -67,6 +68,8 @@
       </nav>
     </div>
   </header>
+
+  {% if announcement %}<div class="announce" role="status"><p class="wrap">{{ announcement }}</p></div>{% endif %}
 
   <main id="content" tabindex="-1">
     {% block content %}{% endblock %}

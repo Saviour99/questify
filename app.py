@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import accounts
+import admin
 import exporters
 import extraction
 import gemini
@@ -24,7 +25,7 @@ import generator
 import mailer
 import oauth
 import turnstile
-from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db
+from models import ContactMessage, Flashcard, Lesson, Question, StudySet, User, db, delete_account, now
 from ratelimit import RateLimiter
 
 load_dotenv()
@@ -100,12 +101,14 @@ login_limiter = RateLimiter(limits=((10, 300), (50, 86400)))
 signup_limiter = RateLimiter(limits=((5, 3600), (15, 86400)))
 contact_limiter = RateLimiter(limits=((5, 3600), (20, 86400)))
 csrf = CSRFProtect(app)
+app.register_blueprint(admin.bp)
 login_manager = LoginManager(app)
 
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id)) if user_id.isdigit() else None
+    user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
+    return None if user is None or user.is_suspended else user
 
 
 @login_manager.unauthorized_handler
@@ -279,11 +282,6 @@ def creator():
     return render_template("creator.html")
 
 
-@app.route("/admin/")
-def admin():
-    return redirect(url_for("creator"))
-
-
 @app.route("/mcqs/")
 def mcqs():
     return redirect(url_for("upload"))
@@ -307,6 +305,13 @@ def sign_in(user, remember=False):
     session.clear()
     logout_user()  # drops any "remember me" cookie left by another account
     login_user(user, remember=remember)
+    user.last_login_at = now()
+    db.session.commit()
+
+
+SUSPENDED = "This account is suspended. Contact us if you think this is a mistake."
+SIGNUPS_CLOSED = "New accounts are not being accepted at the moment. Please try again later."
+PAUSED = "Making new study material is paused for the moment. Please try again later."
 
 
 # ---------------------------------------------------------------- Google and Apple sign-in
@@ -390,6 +395,8 @@ def oauth_callback(provider):
                 f"You already have an account with this email. Log in with your password once "
                 f"to connect {label}."
             )
+        if user is None and not admin.signups_open():
+            return _login_failed(SIGNUPS_CLOSED, 403)
         if user is None:
             name = accounts.clean_line(str(claims.get("name") or email.split("@")[0]))[:100]
             user = User(name=name, email=email, password_hash=NO_PASSWORD,
@@ -400,6 +407,8 @@ def oauth_callback(provider):
             except IntegrityError:
                 db.session.rollback()
                 return _login_failed(failed)
+    if user.is_suspended:
+        return _login_failed(SUSPENDED, 403)
     sign_in(user)
     return redirect(pending["next"] or url_for("library"), code=303)
 
@@ -413,6 +422,8 @@ def signup():
     def page(error=None, status=200, form=None):
         return render_template("signup.html", error=error, form=form or {}, next=next_path), status
 
+    if not admin.signups_open():
+        return page(SIGNUPS_CLOSED, 403)
     if request.method == "GET":
         return page()
     name = accounts.clean_line(request.form.get("name"))
@@ -473,6 +484,8 @@ def login():
         user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one_or_none()
     if not accounts.password_matches(user, password):
         return page("Wrong email or password.", 401, form)
+    if user.is_suspended:  # said only to someone who knows the password
+        return page(SUSPENDED, 403, form)
     link = session.get("link")
     if link and link["email"] == user.email and not user.oauth_sub:
         user.oauth_provider, user.oauth_sub = link["provider"], link["sub"]
@@ -564,13 +577,9 @@ def account():
     if not has_password and (request.form.get("confirm_email") or "").strip().lower() != current_user.email:
         return _account_page("Type your email address exactly to confirm.", 400)
     user = db.session.get(User, current_user.id)
-    # Removed one by one so that questions and cards go too, on every database.
-    for study_set in db.session.execute(db.select(StudySet).filter_by(user_id=user.id)).scalars():
-        db.session.delete(study_set)
     session.clear()
     logout_user()
-    db.session.delete(user)
-    db.session.commit()
+    delete_account(user)
     return redirect(url_for("home"), code=303)
 
 
@@ -651,6 +660,8 @@ def upload():
         return upload_page()
 
     form = request.form.to_dict()
+    if not admin.generation_enabled():
+        return upload_page(PAUSED, 503, form)
     if not human():
         return upload_page(turnstile.MESSAGE, 400, form)
     try:
@@ -769,6 +780,9 @@ def create_lesson(token):
     target = url_for("lesson", token=token)
     if study_set.has_lesson:
         return redirect(target, code=303)
+
+    if not admin.generation_enabled():
+        return flashcards_page(study_set, PAUSED, 503)
 
     try:
         gemini.require_api_key()

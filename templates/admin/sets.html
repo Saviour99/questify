@@ -1,0 +1,37 @@
+{% extends "admin/_layout.html" %}
+{% import "admin/_parts.html" as ui with context %}
+{% block heading_plain %}Study sets{% endblock %}
+{% block admin %}
+<h1>Study sets</h1>
+<form class="filters" method="get" action="{{ url_for('admin.sets') }}" role="search">
+  <label class="field">Search title or file name<input type="search" name="q" value="{{ search }}" maxlength="100"></label>
+  <button class="btn" type="submit">Search</button>
+</form>
+<p class="small soft">{{ page.total }} set{{ '' if page.total == 1 else 's' }}. Their content stays private to the owner.</p>
+<div class="table-scroll">
+  <table class="compare">
+    <thead><tr><th>Title</th><th>Owner</th><th>Level</th><th>Questions</th><th>Cards</th><th>Made (UTC)</th><th><span class="sr-only">Delete</span></th></tr></thead>
+    <tbody>
+      {% for s in page.items %}
+      <tr>
+        <td>{{ s.title }}{% if s.filename %}<br><span class="small soft">{{ s.filename }}</span>{% endif %}</td>
+        <td>{% set owner = owners.get(s.user_id) %}{% if owner %}<a href="{{ url_for('admin.user', user_id=owner.id) }}">{{ owner.name }}</a>{% else %}No account{% endif %}</td>
+        <td>{{ s.difficulty|title }}</td>
+        <td>{{ question_counts.get(s.id, 0) }}</td>
+        <td>{{ card_counts.get(s.id, 0) }}</td>
+        <td>{{ ui.when(s.created_at) }}</td>
+        <td>
+          <details class="confirm"><summary>Delete</summary>
+            <form method="post" action="{{ url_for('admin.delete_set', set_id=s.id) }}">{{ ui.csrf() }}
+              <p class="small">This cannot be undone.</p>
+              <button class="btn btn-small btn-danger">Delete for good</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% else %}<tr><td colspan="7">No study sets match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ ui.pager(page, 'admin.sets', {'q': search}) }}
+{% endblock %}

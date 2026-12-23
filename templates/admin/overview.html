@@ -1,0 +1,56 @@
+{% extends "admin/_layout.html" %}
+{% import "admin/_parts.html" as ui %}
+{% block heading_plain %}Overview{% endblock %}
+{% block admin %}
+<h1>Overview</h1>
+{% if new_messages %}<div class="note"><p><a href="{{ url_for('admin.messages') }}">{{ new_messages }} contact message{{ '' if new_messages == 1 else 's' }} waiting</a></p></div>{% endif %}
+<dl class="stats">
+  {% for label, value, hint in totals %}
+  <div><dt>{{ label }}</dt><dd><strong>{{ value }}</strong><span>{{ hint }}</span></dd></div>
+  {% endfor %}
+</dl>
+
+<div class="panels">
+  {% for title, days in charts %}
+  {% set peak = [days|map(attribute=1)|max, 1]|max %}
+  <section class="sheet">
+    <h2>{{ title }}</h2>
+    <p class="small soft">Last {{ days|length }} days (UTC). {{ days|sum(attribute=1) }} in total, busiest day {{ days|map(attribute=1)|max }}.</p>
+    <ol class="bars">
+      {% for day, count in days %}
+      <li title="{{ day.strftime('%d %b') }}: {{ count }}"><i style="height: {{ (count / peak * 100)|round(1) }}%"></i><span class="sr-only">{{ day.strftime('%d %b') }}: {{ count }}</span></li>
+      {% endfor %}
+    </ol>
+    <p class="bars-ends small soft"><span>{{ days[0][0].strftime('%d %b') }}</span><span>{{ days[-1][0].strftime('%d %b') }}</span></p>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="panels panels-3">
+  {% for title, rows in breakdowns %}
+  <section class="sheet">
+    <h2>{{ title }}</h2>
+    {% set total = rows|sum(attribute=1) %}
+    {% for label, count in rows %}
+    <div class="share"><span>{{ label }}</span><strong>{{ count }}</strong><i style="width: {{ (count / total * 100)|round(1) }}%"></i></div>
+    {% else %}<p class="soft">Nothing yet.</p>{% endfor %}
+  </section>
+  {% endfor %}
+</div>
+
+<div class="panels">
+  <section class="sheet">
+    <h2>Newest users</h2>
+    <ul class="plain">
+      {% for u in recent %}<li><a href="{{ url_for('admin.user', user_id=u.id) }}">{{ u.name }}</a><span class="small soft">{{ ui.when(u.created_at) }}</span></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="sheet">
+    <h2>Most study sets</h2>
+    <ul class="plain">
+      {% for id, name, count in top %}<li><a href="{{ url_for('admin.user', user_id=id) }}">{{ name }}</a><span class="small soft">{{ count }} set{{ '' if count == 1 else 's' }}</span></li>
+      {% else %}<li class="soft">No sets yet.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}
